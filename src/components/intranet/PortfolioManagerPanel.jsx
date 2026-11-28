@@ -305,19 +305,27 @@ export default function PortfolioManagerPanel() {
                   item.active ? 'border-slate-200' : 'border-slate-200 opacity-65'
                 }`}
               >
-                <div className="relative h-44 bg-slate-100 overflow-hidden">
+                <div className="relative h-60 bg-slate-900 overflow-hidden flex items-center justify-center">
+                  <img
+                    src={item.image_url || item.image}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-35 pointer-events-none"
+                  />
                   <img
                     src={item.image_url || item.image}
                     alt={item.title}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover"
+                    className="relative z-10 w-full h-full object-contain"
                   />
-                  <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-slate-900/85 text-white text-[10px] font-bold">
+                  <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-0.5 rounded-full bg-slate-900/90 text-white text-[10px] font-bold">
                     {item.category}
                   </span>
                   <span
-                    className={`absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    className={`absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       item.active
                         ? 'bg-emerald-600 text-white'
                         : 'bg-slate-700 text-slate-200'
@@ -331,7 +339,7 @@ export default function PortfolioManagerPanel() {
                       target="_blank"
                       rel="noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-600 to-purple-600 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow"
+                      className="absolute bottom-2.5 left-2.5 z-20 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-600 to-purple-600 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow"
                       title="Abrir Reel / Post en Instagram"
                     >
                       <Instagram className="w-3 h-3" />

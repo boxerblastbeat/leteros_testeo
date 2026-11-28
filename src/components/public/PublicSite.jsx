@@ -661,16 +661,24 @@ export default function PublicSite({ onOpenIntranet }) {
                 onClick={() => setSelectedProject(project)}
                 className="cursor-pointer group rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-red-500/40 transition flex flex-col"
               >
-                <div className="relative h-52 overflow-hidden bg-zinc-900">
+                <div className="relative aspect-[4/5] sm:h-80 sm:aspect-auto overflow-hidden bg-zinc-950 flex items-center justify-center">
+                  {/* Fondo difuminado sutil para que fotos verticales (4:5) y horizontales calcen sin recortes */}
+                  <img
+                    src={String(project.image || '').replace('w=1200&q=80', 'w=700&q=75')}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-30 pointer-events-none"
+                  />
                   <img
                     src={String(project.image || '').replace('w=1200&q=80', 'w=700&q=75')}
                     alt={project.title}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                    className="relative z-10 w-full h-full object-contain group-hover:scale-[1.03] transition duration-500"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-red-600 text-[11px] font-bold text-white shadow">
+                  <span className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-red-600/95 backdrop-blur-sm text-[11px] font-bold text-white shadow">
                     {project.category}
                   </span>
                   {project.specs?.instagram_url && (
@@ -679,7 +687,7 @@ export default function PublicSite({ onOpenIntranet }) {
                       target="_blank"
                       rel="noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-[11px] font-bold text-white shadow inline-flex items-center gap-1 transition"
+                      className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-[11px] font-bold text-white shadow inline-flex items-center gap-1 transition"
                       title="Ver publicación en Instagram"
                     >
                       <Instagram className="w-3 h-3" />
@@ -1320,96 +1328,124 @@ export default function PublicSite({ onOpenIntranet }) {
         </div>
       </footer>
 
-      {/* MODAL DETALLE PORTAFOLIO */}
+      {/* MODAL DETALLE PORTAFOLIO (Vista completa sin recortar pósters verticales ni fotos anchas) */}
       {selectedProject && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
           onClick={() => setSelectedProject(null)}
         >
           <div
-            className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto shadow-2xl"
+            className="relative bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-4xl max-h-[90dvh] overflow-y-auto shadow-2xl grid grid-cols-1 md:grid-cols-[minmax(280px,420px)_1fr]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative h-48 sm:h-60 shrink-0">
+            <button
+              onClick={() => setSelectedProject(null)}
+              aria-label="Cerrar"
+              className="absolute top-3 right-3 z-30 p-2 rounded-full bg-black/75 border border-zinc-700 text-white hover:bg-zinc-900 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Imagen completa sin recortes */}
+            <div className="relative bg-black flex items-center justify-center overflow-hidden min-h-[280px] max-h-[60dvh] md:max-h-[85dvh] md:min-h-[420px] border-b md:border-b-0 md:border-r border-zinc-800/80">
+              <img
+                src={selectedProject.image}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-30 pointer-events-none"
+              />
               <img
                 src={selectedProject.image}
                 alt={selectedProject.title}
-                className="w-full h-full object-cover"
+                className="relative z-10 w-full h-full max-h-[60dvh] md:max-h-[85dvh] object-contain p-2"
               />
-              <button
-                onClick={() => setSelectedProject(null)}
-                className="absolute top-3 right-3 sm:top-4 sm:right-4 p-2 rounded-full bg-black/75 text-white hover:bg-black transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <span className="absolute bottom-3 left-4 sm:bottom-4 sm:left-6 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-bold">
-                {selectedProject.category}
-              </span>
             </div>
-            <div className="p-4 sm:p-6 space-y-4">
-              <div>
-                <span className="text-xs font-mono text-red-400 font-semibold">
-                  {selectedProject.client}
-                </span>
-                <h3 className="font-heading text-lg sm:text-xl font-bold text-white mt-1">
-                  {selectedProject.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-zinc-300 mt-2 leading-relaxed">
-                  {selectedProject.description}
-                </p>
-              </div>
-              {(selectedProject.specs?.material ||
-                selectedProject.specs?.dimensiones ||
-                selectedProject.specs?.tiempoProduccion ||
-                selectedProject.specs?.garantia) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 sm:p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 text-xs">
-                  {selectedProject.specs?.material && (
-                    <div>
-                      <span className="text-zinc-500 block uppercase font-bold text-[10px]">
-                        Materiales
+
+            {/* Información y acciones */}
+            <div className="p-5 sm:p-6 flex flex-col justify-between gap-5">
+              <div className="space-y-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
+                    <span className="px-2.5 py-0.5 rounded-full bg-red-600/20 border border-red-500/40 text-red-400 text-[11px] font-bold">
+                      {selectedProject.category}
+                    </span>
+                    {selectedProject.client && (
+                      <span className="text-xs font-mono text-zinc-400 font-semibold">
+                        {selectedProject.client}
                       </span>
-                      <strong className="text-white">{selectedProject.specs.material}</strong>
-                    </div>
-                  )}
-                  {selectedProject.specs?.dimensiones && (
-                    <div>
-                      <span className="text-zinc-500 block uppercase font-bold text-[10px]">
-                        Dimensiones
-                      </span>
-                      <strong className="text-white">{selectedProject.specs.dimensiones}</strong>
-                    </div>
-                  )}
-                  {selectedProject.specs?.tiempoProduccion && (
-                    <div>
-                      <span className="text-zinc-500 block uppercase font-bold text-[10px]">
-                        Fabricación
-                      </span>
-                      <strong className="text-white">{selectedProject.specs.tiempoProduccion}</strong>
-                    </div>
-                  )}
-                  {selectedProject.specs?.garantia && (
-                    <div>
-                      <span className="text-zinc-500 block uppercase font-bold text-[10px]">
-                        Garantía
-                      </span>
-                      <strong className="text-red-400">{selectedProject.specs.garantia}</strong>
-                    </div>
+                    )}
+                  </div>
+                  <h3 className="font-heading text-xl sm:text-2xl font-bold text-white leading-tight">
+                    {selectedProject.title}
+                  </h3>
+                  {selectedProject.description && (
+                    <p className="text-xs sm:text-sm text-zinc-300 mt-2.5 leading-relaxed">
+                      {selectedProject.description}
+                    </p>
                   )}
                 </div>
-              )}
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2">
-                <button
-                  onClick={() => setSelectedProject(null)}
-                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold transition"
-                >
-                  Cerrar
-                </button>
+
+                {Array.isArray(selectedProject.tags) && selectedProject.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedProject.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {(selectedProject.specs?.material ||
+                  selectedProject.specs?.dimensiones ||
+                  selectedProject.specs?.tiempoProduccion ||
+                  selectedProject.specs?.garantia) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 sm:p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 text-xs">
+                    {selectedProject.specs?.material && (
+                      <div>
+                        <span className="text-zinc-500 block uppercase font-bold text-[10px]">
+                          Materiales
+                        </span>
+                        <strong className="text-white">{selectedProject.specs.material}</strong>
+                      </div>
+                    )}
+                    {selectedProject.specs?.dimensiones && (
+                      <div>
+                        <span className="text-zinc-500 block uppercase font-bold text-[10px]">
+                          Dimensiones
+                        </span>
+                        <strong className="text-white">{selectedProject.specs.dimensiones}</strong>
+                      </div>
+                    )}
+                    {selectedProject.specs?.tiempoProduccion && (
+                      <div>
+                        <span className="text-zinc-500 block uppercase font-bold text-[10px]">
+                          Fabricación
+                        </span>
+                        <strong className="text-white">{selectedProject.specs.tiempoProduccion}</strong>
+                      </div>
+                    )}
+                    {selectedProject.specs?.garantia && (
+                      <div>
+                        <span className="text-zinc-500 block uppercase font-bold text-[10px]">
+                          Garantía
+                        </span>
+                        <strong className="text-red-400">{selectedProject.specs.garantia}</strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap justify-end gap-2.5 pt-4 border-t border-zinc-800/80">
                 {selectedProject.specs?.instagram_url && (
                   <a
                     href={selectedProject.specs.instagram_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-bold transition inline-flex items-center justify-center gap-1.5"
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-bold transition inline-flex items-center justify-center gap-1.5"
                   >
                     <Instagram className="w-3.5 h-3.5" />
                     <span>
@@ -1426,7 +1462,7 @@ export default function PublicSite({ onOpenIntranet }) {
                     setForm((prev) => ({ ...prev, comments: `Proyecto similar a: ${title}` }));
                     document.getElementById('cotizar')?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition"
                 >
                   Cotizar Trabajo Similar
                 </button>
