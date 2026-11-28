@@ -16,6 +16,7 @@ import {
   BarChart3,
   KeyRound,
   ShieldCheck,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useErp } from '../../context/ErpContext';
 import { COMPANY_INFO } from '../../data/company';
@@ -28,6 +29,7 @@ const TAB_LOADERS = {
   calendario: () => import('./CalendarPanel'),
   clientes: () => import('./ClientsPanel'),
   tarifario: () => import('./MaterialsPanel'),
+  portafolio: () => import('./PortfolioManagerPanel'),
   bitacora: () => import('./ActivityLogPanel'),
   administracion: () => import('./AdminReportsPanel'),
   optimizador: () => import('./CutOptimizer2D'),
@@ -43,6 +45,7 @@ const RequestsInbox = lazy(TAB_LOADERS.solicitudes);
 const CalendarPanel = lazy(TAB_LOADERS.calendario);
 const ClientsPanel = lazy(TAB_LOADERS.clientes);
 const MaterialsPanel = lazy(TAB_LOADERS.tarifario);
+const PortfolioManagerPanel = lazy(TAB_LOADERS.portafolio);
 const ActivityLogPanel = lazy(TAB_LOADERS.bitacora);
 const AdminReportsPanel = lazy(TAB_LOADERS.administracion);
 const QuoteEditorModal = lazy(MODAL_LOADERS[1]);
@@ -65,8 +68,8 @@ const ROLE_META = {
 };
 
 const ROLE_ALLOWED_TABS = {
-  admin: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'optimizador', 'clientes', 'tarifario', 'administracion', 'bitacora'],
-  ventas: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'clientes', 'tarifario'],
+  admin: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'optimizador', 'clientes', 'tarifario', 'portafolio', 'administracion', 'bitacora'],
+  ventas: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'clientes', 'tarifario', 'portafolio'],
   taller: ['taller', 'calendario', 'optimizador'],
 };
 
@@ -171,6 +174,7 @@ export default function IntranetApp({ onGoPublic }) {
     { id: 'optimizador', label: 'Cortes 2D', icon: Scissors },
     { id: 'clientes', label: 'Clientes', icon: Users },
     { id: 'tarifario', label: 'Tarifario', icon: Package },
+    { id: 'portafolio', label: 'Portafolio Web', icon: ImageIcon },
     { id: 'administracion', label: 'Administración', icon: BarChart3 },
     { id: 'bitacora', label: 'Bitácora', icon: History },
   ].filter((item) => allowedTabs.includes(item.id));
@@ -338,6 +342,11 @@ export default function IntranetApp({ onGoPublic }) {
         {activeTab === 'tarifario' && (
           <Suspense fallback={<PanelFallback label="Cargando Tarifario & Bodega..." />}>
             <MaterialsPanel />
+          </Suspense>
+        )}
+        {activeTab === 'portafolio' && (
+          <Suspense fallback={<PanelFallback label="Cargando Portafolio Web..." />}>
+            <PortfolioManagerPanel />
           </Suspense>
         )}
         {activeTab === 'administracion' && (

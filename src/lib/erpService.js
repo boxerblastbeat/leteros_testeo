@@ -1055,4 +1055,226 @@ export const erpService = {
     db.materials = db.materials.filter((m) => m.id !== id);
     writeLocal(db);
   },
+
+  // --- PORTAFOLIO PÚBLICO (SUPABASE STORAGE + TABLA portfolio_items) ---
+  async loadPublicPortfolio() {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('portfolio_items')
+          .select('*')
+          .eq('active', true)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: false })
+          .limit(60);
+        if (!error && Array.isArray(data)) {
+          return data.map((item) => ({
+            id: item.id,
+            title: item.title,
+            client: item.client || '',
+            category: item.category || 'Gráfica Corporativa',
+            image: item.image_url,
+            storage_path: item.storage_path || '',
+            tags: Array.isArray(item.tags) ? item.tags : [],
+            description: item.description || '',
+            specs: item.specs && typeof item.specs === 'object' ? item.specs : {},
+            sort_order: Number(item.sort_order) || 0,
+            active: Boolean(item.active),
+          }));
+        }
+      } catch {
+        return [];
+      }
+      return [];
+    }
+    try {
+      const raw = localStorage.getItem('olivar_portfolio_local_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((p) => p.active !== false) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async loadAllPortfolioItems() {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('portfolio_items')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return (data || []).map((item) => ({
+        id: item.id,
+        title: item.title,
+        client: item.client || '',
+        category: item.category || 'Gráfica Corporativa',
+        image: item.image_url,
+        image_url: item.image_url,
+        storage_path: item.storage_path || '',
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        description: item.description || '',
+        specs: item.specs && typeof item.specs === 'object' ? item.specs : {},
+        sort_order: Number(item.sort_order) || 0,
+        active: item.active !== false,
+        created_at: item.created_at,
+      }));
+    }
+    try {
+      const raw = localStorage.getItem('olivar_portfolio_local_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async uploadPortfolioImage(file) {
+    if (!file) throw new Error('Selecciona una imagen');
+
+    // Compresión en cliente a WebP (máx 1200px, calidad 0.80 -> ~55-90 KB) con respaldo JPEG
+    const compressToWebp = (rawFile) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Formato de imagen inválido'));
+          img.onload = () => {
+            const maxSide = 1200;
+            let { width, height } = img;
+            if (width > maxSide || height > maxSide) {
+              const ratio = Math.min(maxSide / width, maxSide / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            canvas.toBlob(
+              (webpBlob) => {
+                if (webpBlob && webpBlob.type === 'image/webp') {
+                  const dataUrl = isSupabaseConfigured ? '' : canvas.toDataURL('image/webp', 0.8);
+                  resolve({
+                    blob: webpBlob,
+                    ext: 'webp',
+                    contentType: 'image/webp',
+                    sizeKb: Math.max(1, Math.round(webpBlob.size / 1024)),
+                    dataUrl,
+                  });
+                  return;
+                }
+                canvas.toBlob(
+                  (jpgBlob) => {
+                    if (!jpgBlob) return reject(new Error('Error al comprimir imagen'));
+                    const dataUrl = isSupabaseConfigured ? '' : canvas.toDataURL('image/jpeg', 0.8);
+                    resolve({
+                      blob: jpgBlob,
+                      ext: 'jpg',
+                      contentType: 'image/jpeg',
+                      sizeKb: Math.max(1, Math.round(jpgBlob.size / 1024)),
+                      dataUrl,
+                    });
+                  },
+                  'image/jpeg',
+                  0.82
+                );
+              },
+              'image/webp',
+              0.8
+            );
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(rawFile);
+      });
+
+    const { blob, ext, contentType, sizeKb, dataUrl } = await compressToWebp(file);
+
+    if (isSupabaseConfigured) {
+      const filePath = `trabajos/${uid()}.${ext}`;
+      const { error } = await supabase.storage
+        .from('portfolio')
+        .upload(filePath, blob, { contentType, upsert: false, cacheControl: '2592000' });
+      if (error) {
+        if (String(error.message || '').toLowerCase().includes('bucket')) {
+          throw new Error(
+            'Falta crear el bucket "portfolio" en Supabase Storage (ejecuta el bloque 11 de supabase/schema.sql).'
+          );
+        }
+        throw error;
+      }
+      const { data: pub } = supabase.storage.from('portfolio').getPublicUrl(filePath);
+      return { url: pub.publicUrl, storagePath: filePath, sizeKb };
+    }
+
+    return { url: dataUrl, storagePath: '', sizeKb };
+  },
+
+  async savePortfolioItem(item) {
+    const cleanRow = {
+      title: String(item.title || '').trim(),
+      client: String(item.client || '').trim(),
+      category: String(item.category || 'Gráfica Corporativa').trim(),
+      image_url: String(item.image_url || item.image || '').trim(),
+      storage_path: String(item.storage_path || '').trim(),
+      tags: Array.isArray(item.tags) ? item.tags.filter(Boolean) : [],
+      description: String(item.description || '').trim(),
+      specs: item.specs && typeof item.specs === 'object' ? item.specs : {},
+      sort_order: Math.max(0, parseInt(item.sort_order, 10) || 0),
+      active: item.active !== false,
+    };
+
+    if (isSupabaseConfigured) {
+      if (item.id) {
+        const { data, error } = await supabase
+          .from('portfolio_items')
+          .update({ ...cleanRow, updated_at: new Date().toISOString() })
+          .eq('id', item.id)
+          .select()
+          .single();
+        if (error) throw error;
+        return { ...data, image: data.image_url };
+      }
+      const { data, error } = await supabase
+        .from('portfolio_items')
+        .insert([cleanRow])
+        .select()
+        .single();
+      if (error) throw error;
+      return { ...data, image: data.image_url };
+    }
+
+    const list = await this.loadAllPortfolioItems();
+    const record = {
+      ...cleanRow,
+      id: item.id || uid(),
+      image: cleanRow.image_url,
+      created_at: item.created_at || new Date().toISOString(),
+    };
+    const next = item.id ? list.map((p) => (p.id === item.id ? record : p)) : [record, ...list];
+    localStorage.setItem('olivar_portfolio_local_v1', JSON.stringify(next));
+    return record;
+  },
+
+  async deletePortfolioItem(id, storagePath = '') {
+    if (isSupabaseConfigured) {
+      if (storagePath) {
+        try {
+          await supabase.storage.from('portfolio').remove([storagePath]);
+        } catch {
+          // ignore storage cleanup errors
+        }
+      }
+      const { error } = await supabase.from('portfolio_items').delete().eq('id', id);
+      if (error) throw error;
+      return;
+    }
+    const list = await this.loadAllPortfolioItems();
+    const next = list.filter((p) => p.id !== id);
+    localStorage.setItem('olivar_portfolio_local_v1', JSON.stringify(next));
+  },
 };

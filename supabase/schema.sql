@@ -443,3 +443,66 @@ create policy "Auth delete ot-photos"
   on storage.objects for delete
   to authenticated
   using (bucket_id = 'ot-photos');
+
+-- =====================================================================
+-- 11. PORTAFOLIO PÚBLICO ADMINISTRABLE DESDE INTRANET (BUCKET portfolio)
+-- =====================================================================
+create table if not exists public.portfolio_items (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  client text not null default '',
+  category text not null default 'Gráfica Corporativa',
+  image_url text not null,
+  storage_path text not null default '',
+  tags jsonb not null default '[]'::jsonb,
+  description text not null default '',
+  specs jsonb not null default '{}'::jsonb,
+  sort_order integer not null default 0,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_portfolio_active_order
+  on public.portfolio_items (active, sort_order asc, created_at desc);
+
+drop trigger if exists trg_portfolio_items_updated_at on public.portfolio_items;
+create trigger trg_portfolio_items_updated_at before update on public.portfolio_items
+  for each row execute function public.set_updated_at();
+
+alter table public.portfolio_items enable row level security;
+
+drop policy if exists "Public read active portfolio_items" on public.portfolio_items;
+create policy "Public read active portfolio_items"
+  on public.portfolio_items for select
+  to anon
+  using (active = true);
+
+drop policy if exists "Auth all portfolio_items" on public.portfolio_items;
+create policy "Auth all portfolio_items"
+  on public.portfolio_items for all
+  to authenticated
+  using ((select auth.uid()) is not null)
+  with check ((select auth.uid()) is not null);
+
+insert into storage.buckets (id, name, public)
+values ('portfolio', 'portfolio', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Public read portfolio" on storage.objects;
+create policy "Public read portfolio"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'portfolio');
+
+drop policy if exists "Auth upload portfolio" on storage.objects;
+create policy "Auth upload portfolio"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'portfolio');
+
+drop policy if exists "Auth delete portfolio" on storage.objects;
+create policy "Auth delete portfolio"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'portfolio');

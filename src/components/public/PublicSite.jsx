@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -24,6 +24,7 @@ import {
 import { COMPANY_INFO, PUBLIC_SERVICES } from '../../data/company';
 import { PORTFOLIO_PROJECTS } from '../../data/portfolioData';
 import { useErp } from '../../context/ErpContext';
+import { erpService } from '../../lib/erpService';
 import { DELIVERY_LABELS, DESIGN_LABELS } from '../../lib/formatters';
 
 function WhatsAppIcon({ className = 'w-4 h-4' }) {
@@ -38,10 +39,28 @@ export default function PublicSite({ onOpenIntranet }) {
   const { materials, submitPublicRequest, showToast, session } = useErp();
 
   const [activePortfolioCat, setActivePortfolioCat] = useState('Todos');
+  const [livePortfolio, setLivePortfolio] = useState([]);
+  const [portfolioLimit, setPortfolioLimit] = useState(6);
   const [selectedProject, setSelectedProject] = useState(null);
   const [submittedRequest, setSubmittedRequest] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Carga en segundo plano del portafolio real desde Supabase (0ms de bloqueo inicial)
+  useEffect(() => {
+    let active = true;
+    erpService
+      .loadPublicPortfolio()
+      .then((rows) => {
+        if (active && Array.isArray(rows) && rows.length > 0) {
+          setLivePortfolio(rows);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [form, setForm] = useState({
     service_type: PUBLIC_SERVICES[0].title,
@@ -72,15 +91,22 @@ export default function PublicSite({ onOpenIntranet }) {
     [materials, form.material_category]
   );
 
+  const portfolioSource = livePortfolio.length > 0 ? livePortfolio : PORTFOLIO_PROJECTS;
+
   const portfolioCategories = useMemo(
-    () => ['Todos', ...new Set(PORTFOLIO_PROJECTS.map((p) => p.category))],
-    []
+    () => ['Todos', ...new Set(portfolioSource.map((p) => p.category))],
+    [portfolioSource]
   );
 
   const visiblePortfolio = useMemo(() => {
-    if (activePortfolioCat === 'Todos') return PORTFOLIO_PROJECTS;
-    return PORTFOLIO_PROJECTS.filter((p) => p.category === activePortfolioCat);
-  }, [activePortfolioCat]);
+    if (activePortfolioCat === 'Todos') return portfolioSource;
+    return portfolioSource.filter((p) => p.category === activePortfolioCat);
+  }, [activePortfolioCat, portfolioSource]);
+
+  const paginatedPortfolio = useMemo(
+    () => visiblePortfolio.slice(0, portfolioLimit),
+    [visiblePortfolio, portfolioLimit]
+  );
 
   const areaPerUnit = useMemo(() => {
     const factor = form.dimUnit === 'cm' ? 0.01 : 1;
@@ -612,7 +638,10 @@ export default function PublicSite({ onOpenIntranet }) {
               {portfolioCategories.map((cat) => (
                 <button
                   key={cat}
-                  onClick={() => setActivePortfolioCat(cat)}
+                  onClick={() => {
+                    setActivePortfolioCat(cat);
+                    setPortfolioLimit(6);
+                  }}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition border ${
                     activePortfolioCat === cat
                       ? 'bg-red-600 border-red-500 text-white'
@@ -626,7 +655,7 @@ export default function PublicSite({ onOpenIntranet }) {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {visiblePortfolio.map((project) => (
+            {paginatedPortfolio.map((project) => (
               <div
                 key={project.id}
                 onClick={() => setSelectedProject(project)}
@@ -634,7 +663,7 @@ export default function PublicSite({ onOpenIntranet }) {
               >
                 <div className="relative h-52 overflow-hidden bg-zinc-900">
                   <img
-                    src={project.image.replace('w=1200&q=80', 'w=700&q=75')}
+                    src={String(project.image || '').replace('w=1200&q=80', 'w=700&q=75')}
                     alt={project.title}
                     loading="lazy"
                     decoding="async"
@@ -647,28 +676,46 @@ export default function PublicSite({ onOpenIntranet }) {
                 </div>
                 <div className="p-5 flex-1 flex flex-col justify-between">
                   <div>
-                    <p className="text-[11px] font-mono text-red-400 font-semibold">
-                      {project.client}
-                    </p>
+                    {project.client && (
+                      <p className="text-[11px] font-mono text-red-400 font-semibold">
+                        {project.client}
+                      </p>
+                    )}
                     <h3 className="font-heading text-base font-bold text-white mt-1">
                       {project.title}
                     </h3>
-                    <p className="text-xs text-zinc-400 mt-2 line-clamp-2">{project.description}</p>
+                    {project.description && (
+                      <p className="text-xs text-zinc-400 mt-2 line-clamp-2">{project.description}</p>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-1.5 mt-4">
-                    {project.tags.slice(0, 3).map((tag) => (
-                      <span
-                        key={tag}
-                        className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
+                  {Array.isArray(project.tags) && project.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-4">
+                      {project.tags.slice(0, 3).map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
           </div>
+
+          {visiblePortfolio.length > portfolioLimit && (
+            <div className="mt-8 text-center">
+              <button
+                type="button"
+                onClick={() => setPortfolioLimit((n) => n + 6)}
+                className="px-6 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 transition"
+              >
+                Ver más trabajos ({visiblePortfolio.length - portfolioLimit} restantes)
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
