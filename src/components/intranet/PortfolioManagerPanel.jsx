@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Sparkles,
+  Instagram,
+  ExternalLink,
 } from 'lucide-react';
 import { erpService } from '../../lib/erpService';
 import { useErp } from '../../context/ErpContext';
@@ -38,6 +40,7 @@ const EMPTY_FORM = {
   dimensiones: '',
   tiempoProduccion: '',
   garantia: '',
+  instagramUrl: '',
   sort_order: 0,
   active: true,
 };
@@ -97,6 +100,7 @@ export default function PortfolioManagerPanel() {
       dimensiones: specs.dimensiones || '',
       tiempoProduccion: specs.tiempoProduccion || '',
       garantia: specs.garantia || '',
+      instagramUrl: specs.instagram_url || '',
       sort_order: item.sort_order ?? 0,
       active: item.active !== false,
     });
@@ -143,6 +147,7 @@ export default function PortfolioManagerPanel() {
       if (form.dimensiones.trim()) specs.dimensiones = form.dimensiones.trim();
       if (form.tiempoProduccion.trim()) specs.tiempoProduccion = form.tiempoProduccion.trim();
       if (form.garantia.trim()) specs.garantia = form.garantia.trim();
+      if (form.instagramUrl.trim()) specs.instagram_url = form.instagramUrl.trim();
 
       const tags = form.tagsText
         .split(',')
@@ -320,6 +325,20 @@ export default function PortfolioManagerPanel() {
                   >
                     {item.active ? 'Visible' : 'Oculto'}
                   </span>
+                  {item.specs?.instagram_url && (
+                    <a
+                      href={item.specs.instagram_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-600 to-purple-600 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow"
+                      title="Abrir Reel / Post en Instagram"
+                    >
+                      <Instagram className="w-3 h-3" />
+                      <span>{item.specs.instagram_url.includes('/reel/') ? 'Reel IG' : 'Post IG'}</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  )}
                 </div>
 
                 <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
@@ -498,6 +517,23 @@ export default function PortfolioManagerPanel() {
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-red-600"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <Instagram className="w-3.5 h-3.5 text-pink-600" />
+                  <span>Enlace a Reel o Post de Instagram (opcional)</span>
+                </label>
+                <input
+                  type="url"
+                  value={form.instagramUrl}
+                  onChange={(e) => setForm((f) => ({ ...f, instagramUrl: e.target.value }))}
+                  placeholder="https://www.instagram.com/reel/... o /p/..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-pink-600 font-mono text-[11px]"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  En Instagram toca <strong>Compartir → Copiar enlace</strong> y pégalo aquí. No consume espacio en Supabase.
+                </p>
               </div>
 
               <div>
