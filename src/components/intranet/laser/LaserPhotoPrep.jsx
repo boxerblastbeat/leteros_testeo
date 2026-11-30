@@ -7,6 +7,9 @@ import {
   SlidersHorizontal,
   Contrast,
   Sparkles,
+  FlipHorizontal2,
+  Wand2,
+  ZoomIn,
 } from 'lucide-react';
 import { useErp } from '../../../context/ErpContext';
 
@@ -21,19 +24,160 @@ const MATERIAL_PRESETS = [
   {
     id: 'wood',
     label: 'Madera / MDF',
-    cfg: { algorithm: 'floyd', brightness: 8, contrast: 22, gamma: 1.15, invert: false, threshold: 128 },
+    cfg: {
+      algorithm: 'floyd',
+      brightness: 8,
+      contrast: 22,
+      gamma: 1.15,
+      sharpen: 30,
+      invert: false,
+      mirror: false,
+      threshold: 128,
+    },
+  },
+  {
+    id: 'acrylic_clear',
+    label: 'Acrílico Transparente (Espejado)',
+    cfg: {
+      algorithm: 'atkinson',
+      brightness: 5,
+      contrast: 26,
+      gamma: 1.1,
+      sharpen: 35,
+      invert: true,
+      mirror: true,
+      threshold: 128,
+    },
   },
   {
     id: 'acrylic_black',
     label: 'Acrílico Negro / Pizarra',
-    cfg: { algorithm: 'atkinson', brightness: 12, contrast: 28, gamma: 1.2, invert: true, threshold: 128 },
+    cfg: {
+      algorithm: 'atkinson',
+      brightness: 12,
+      contrast: 28,
+      gamma: 1.2,
+      sharpen: 35,
+      invert: true,
+      mirror: false,
+      threshold: 128,
+    },
   },
   {
     id: 'logo',
-    label: 'Logo Alto Contraste',
-    cfg: { algorithm: 'threshold', brightness: 0, contrast: 35, gamma: 1.0, invert: false, threshold: 140 },
+    label: 'Logo Alto Contraste (JPG/PNG)',
+    cfg: {
+      algorithm: 'threshold',
+      brightness: 0,
+      contrast: 35,
+      gamma: 1.0,
+      sharpen: 40,
+      invert: false,
+      mirror: false,
+      threshold: 140,
+    },
   },
 ];
+
+/**
+ * Flood-fill desde los 4 bordes para detectar y eliminar fondo uniforme (retorna máscara Uint8Array: 1 = fondo)
+ */
+function computeEdgeBackgroundMask(data, w, h, tolerance) {
+  const mask = new Uint8Array(w * h);
+  if (tolerance <= 0) return mask;
+
+  // Muestrear color promedio de las 4 esquinas
+  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+  let refR = 0;
+  let refG = 0;
+  let refB = 0;
+  corners.forEach((p) => {
+    refR += data[p * 4];
+    refG += data[p * 4 + 1];
+    refB += data[p * 4 + 2];
+  });
+  refR /= 4;
+  refG /= 4;
+  refB /= 4;
+
+  const maxDistSq = tolerance * tolerance * 3;
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0;
+  let tail = 0;
+
+  const tryPush = (x, y) => {
+    const idx = y * w + x;
+    if (visited[idx]) return;
+    visited[idx] = 1;
+    const i = idx * 4;
+    if (data[i + 3] < 20) {
+      mask[idx] = 1;
+      queue[tail++] = idx;
+      return;
+    }
+    const dr = data[i] - refR;
+    const dg = data[i + 1] - refG;
+    const db = data[i + 2] - refB;
+    if (dr * dr + dg * dg + db * db <= maxDistSq) {
+      mask[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    tryPush(x, 0);
+    tryPush(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    tryPush(0, y);
+    tryPush(w - 1, y);
+  }
+
+  while (head < tail) {
+    const cur = queue[head++];
+    const cx = cur % w;
+    const cy = (cur - cx) / w;
+    if (cx > 0) tryPush(cx - 1, cy);
+    if (cx + 1 < w) tryPush(cx + 1, cy);
+    if (cy > 0) tryPush(cx, cy - 1);
+    if (cy + 1 < h) tryPush(cx, cy + 1);
+  }
+
+  return mask;
+}
+
+/**
+ * Realce de nitidez (Unsharp Mask 3x3) para rescatar fotos comprimidas de WhatsApp antes del dithering
+ */
+function sharpenGrayscale(gray, w, h, amountPct) {
+  if (amountPct <= 0) return gray;
+  const k = (amountPct / 100) * 1.4;
+  const out = new Float32Array(gray.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+        out[idx] = gray[idx];
+        continue;
+      }
+      const blur =
+        (gray[idx - w - 1] +
+          gray[idx - w] * 2 +
+          gray[idx - w + 1] +
+          gray[idx - 1] * 2 +
+          gray[idx] * 4 +
+          gray[idx + 1] * 2 +
+          gray[idx + w - 1] +
+          gray[idx + w] * 2 +
+          gray[idx + w + 1]) /
+        16;
+      const val = gray[idx] + k * (gray[idx] - blur);
+      out[idx] = Math.max(0, Math.min(255, val));
+    }
+  }
+  return out;
+}
 
 function applyLaserProcessing(srcImg, canvas, cfg) {
   const dpi = Number(cfg.dpi) || 254;
@@ -41,10 +185,11 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
   const aspect = srcImg.naturalHeight / Math.max(1, srcImg.naturalWidth);
   const targetHeightMm = targetWidthMm * aspect;
 
-  // Limitar resolución máxima en vista previa/exportación para mantener fluidez en navegador
-  const rawW = Math.round((targetWidthMm / 25.4) * dpi);
-  const rawH = Math.round((targetHeightMm / 25.4) * dpi);
-  const maxPx = 2200;
+  // Upscale 2x opcional (duplica densidad efectiva dentro del límite seguro del navegador)
+  const upscaleMult = cfg.upscale2x ? 1.5 : 1;
+  const rawW = Math.round((targetWidthMm / 25.4) * dpi * upscaleMult);
+  const rawH = Math.round((targetHeightMm / 25.4) * dpi * upscaleMult);
+  const maxPx = 2400;
   const scale = Math.min(1, maxPx / Math.max(rawW, rawH));
   const w = Math.max(32, Math.round(rawW * scale));
   const h = Math.max(32, Math.round(rawH * scale));
@@ -52,22 +197,39 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.save();
+  if (cfg.mirror) {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
   ctx.drawImage(srcImg, 0, 0, w, h);
+  ctx.restore();
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
-  // 1. Convertir a luminancia con brillo, contraste, gamma e inversión
-  const gray = new Float32Array(w * h);
-  const bright = Number(cfg.brightness) || 0; // -100..100
-  const contr = Number(cfg.contrast) || 0; // -100..100
+  // 1. Detección opcional de fondo desde bordes (flood-fill)
+  const bgMask = cfg.removeBg ? computeEdgeBackgroundMask(data, w, h, Number(cfg.bgTolerance) || 35) : null;
+
+  // 2. Luminancia + brillo + contraste + gamma + inversión
+  let gray = new Float32Array(w * h);
+  const bright = Number(cfg.brightness) || 0;
+  const contr = Number(cfg.contrast) || 0;
   const contrastFactor = (259 * (contr + 255)) / (255 * (259 - contr));
   const gamma = Math.max(0.3, Math.min(2.5, Number(cfg.gamma) || 1));
   const invGamma = 1 / gamma;
 
   for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    const isTransparent = data[i + 3] < 25 || (bgMask && bgMask[p] === 1);
+    if (isTransparent) {
+      // Fondo removido = SIEMPRE blanco (255 = el láser NO dispara) incluso si Invertir está activo
+      gray[p] = 255;
+      continue;
+    }
     let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     lum = contrastFactor * (lum - 128) + 128 + bright;
     lum = Math.max(0, Math.min(255, lum));
@@ -76,11 +238,48 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
     gray[p] = lum;
   }
 
-  // 2. Aplicar algoritmo láser
+  // 3. Realce de nitidez (Unsharp Mask)
+  if (Number(cfg.sharpen) > 0) {
+    gray = sharpenGrayscale(gray, w, h, Number(cfg.sharpen));
+  }
+
+  // 4. Viñeta suave radial (funde los bordes a blanco = láser no dispara, ideal acrílico cristal)
+  const vignetteStrength = Number(cfg.vignette) || 0; // 0..100
+  if (vignetteStrength > 0) {
+    const cx = w / 2;
+    const cy = h / 2;
+    const innerR = Math.max(0.25, 0.95 - (vignetteStrength / 100) * 0.6);
+    for (let y = 0; y < h; y++) {
+      const dy = (y - cy) / cy;
+      for (let x = 0; x < w; x++) {
+        const dx = (x - cx) / cx;
+        const dist = Math.hypot(dx, dy);
+        if (dist > innerR) {
+          const t = Math.min(1, (dist - innerR) / Math.max(0.05, 1.0 - innerR));
+          const smooth = t * t * (3 - 2 * t);
+          const idx = y * w + x;
+          gray[idx] = gray[idx] + (255 - gray[idx]) * smooth;
+        }
+      }
+    }
+  }
+
+  // Re-asegurar fondo removido en 255 puro antes del dithering
+  if (bgMask) {
+    for (let p = 0; p < gray.length; p++) {
+      if (bgMask[p] === 1) gray[p] = 255;
+    }
+  }
+
+  // 5. Algoritmo de tramado láser
   if (cfg.algorithm === 'floyd') {
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const idx = y * w + x;
+        if (bgMask && bgMask[idx] === 1) {
+          gray[idx] = 255;
+          continue;
+        }
         const oldVal = gray[idx];
         const newVal = oldVal < 128 ? 0 : 255;
         gray[idx] = newVal;
@@ -97,6 +296,10 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const idx = y * w + x;
+        if (bgMask && bgMask[idx] === 1) {
+          gray[idx] = 255;
+          continue;
+        }
         const oldVal = gray[idx];
         const newVal = oldVal < 128 ? 0 : 255;
         gray[idx] = newVal;
@@ -153,8 +356,14 @@ export default function LaserPhotoPrep() {
     brightness: 8,
     contrast: 22,
     gamma: 1.15,
+    sharpen: 30,
     threshold: 128,
     invert: false,
+    mirror: false,
+    removeBg: false,
+    bgTolerance: 38,
+    vignette: 0,
+    upscale2x: false,
   });
 
   const renderCanvas = useCallback(() => {
@@ -181,7 +390,7 @@ export default function LaserPhotoPrep() {
       setFileName(file.name.replace(/\.[^.]+$/, ''));
       setSourceUrl(url);
       setShowOriginal(false);
-      showToast(`Foto "${file.name}" lista para preparar a láser`);
+      showToast(`Foto "${file.name}" lista (${img.naturalWidth}×${img.naturalHeight} px)`);
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -202,12 +411,12 @@ export default function LaserPhotoPrep() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('PNG 1-bit listo para LightBurn / RDWorks descargado');
+      showToast('PNG 1-bit descargado (en LightBurn usar modo Pass-Through)');
     }, 'image/png');
   };
 
   return (
-    <div className="grid lg:grid-cols-[350px_1fr] gap-5 items-start">
+    <div className="grid lg:grid-cols-[360px_1fr] gap-5 items-start">
       {/* CONTROLES */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4 text-xs">
         <div className="space-y-2">
@@ -228,13 +437,13 @@ export default function LaserPhotoPrep() {
             <Sparkles className="w-3.5 h-3.5 text-red-600" />
             <span>Presets Rápidos por Material</span>
           </div>
-          <div className="grid grid-cols-1 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {MATERIAL_PRESETS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setCfg((c) => ({ ...c, ...p.cfg }))}
-                className="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-300 text-left font-semibold text-slate-700 hover:text-red-800 transition"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-300 text-left font-semibold text-[11px] text-slate-700 hover:text-red-800 transition"
               >
                 {p.label}
               </button>
@@ -242,16 +451,90 @@ export default function LaserPhotoPrep() {
           </div>
         </div>
 
+        {/* LIMPIEZA DE FONDO, VIÑETA Y UPSCALE */}
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+          <div className="font-bold text-slate-700 flex items-center gap-1.5">
+            <Wand2 className="w-3.5 h-3.5 text-red-600" />
+            <span>2. Fondo, Viñeta y Upscale</span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.removeBg}
+                onChange={(e) => setCfg((c) => ({ ...c, removeBg: e.target.checked }))}
+                className="rounded border-slate-300 text-red-600"
+              />
+              <span>Remover fondo desde bordes (Varita)</span>
+            </label>
+            {cfg.removeBg && (
+              <div>
+                <div className="flex justify-between text-[10px] text-slate-500">
+                  <span>Tolerancia de color de fondo</span>
+                  <span className="font-mono font-bold">{cfg.bgTolerance}</span>
+                </div>
+                <input
+                  type="range"
+                  min={8}
+                  max={110}
+                  value={cfg.bgTolerance}
+                  onChange={(e) => setCfg((c) => ({ ...c, bgTolerance: Number(e.target.value) }))}
+                  className="w-full accent-red-600"
+                />
+              </div>
+            )}
+
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Viñeta suave (fundir bordes en acrílico)</span>
+                <span className="font-mono font-bold">{cfg.vignette}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={cfg.vignette}
+                onChange={(e) => setCfg((c) => ({ ...c, vignette: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cfg.upscale2x}
+                  onChange={(e) => setCfg((c) => ({ ...c, upscale2x: e.target.checked }))}
+                  className="rounded border-slate-300 text-red-600"
+                />
+                <ZoomIn className="w-3.5 h-3.5 text-slate-500" />
+                <span>Upscale HD</span>
+              </label>
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cfg.mirror}
+                  onChange={(e) => setCfg((c) => ({ ...c, mirror: e.target.checked }))}
+                  className="rounded border-slate-300 text-red-600"
+                />
+                <FlipHorizontal2 className="w-3.5 h-3.5 text-slate-500" />
+                <span>Espejar</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
         {/* ALGORITMO */}
         <div className="pt-3 border-t border-slate-100 space-y-2">
-          <div className="font-bold text-slate-700">2. Algoritmo de Tramado Láser</div>
+          <div className="font-bold text-slate-700">3. Algoritmo de Tramado Láser</div>
           <div className="space-y-1.5">
             {ALGORITHMS.map((a) => (
               <button
                 key={a.id}
                 type="button"
                 onClick={() => setCfg((c) => ({ ...c, algorithm: a.id }))}
-                className={`w-full text-left px-3 py-2 rounded-xl border transition ${
+                className={`w-full text-left px-3 py-1.5 rounded-xl border transition ${
                   cfg.algorithm === a.id
                     ? 'bg-red-50 border-red-300 text-red-900'
                     : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -265,16 +548,26 @@ export default function LaserPhotoPrep() {
         </div>
 
         {/* AJUSTES FINOS */}
-        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+        <div className="pt-3 border-t border-slate-100 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-bold text-slate-700 flex items-center gap-1.5">
               <SlidersHorizontal className="w-3.5 h-3.5 text-red-600" />
-              <span>3. Ajustes de Imagen</span>
+              <span>4. Brillo, Contraste y Nitidez</span>
             </span>
             <button
               type="button"
               onClick={() =>
-                setCfg((c) => ({ ...c, brightness: 0, contrast: 0, gamma: 1, threshold: 128, invert: false }))
+                setCfg((c) => ({
+                  ...c,
+                  brightness: 0,
+                  contrast: 0,
+                  gamma: 1,
+                  sharpen: 0,
+                  threshold: 128,
+                  invert: false,
+                  vignette: 0,
+                  removeBg: false,
+                }))
               }
               className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center gap-1"
             >
@@ -283,55 +576,69 @@ export default function LaserPhotoPrep() {
             </button>
           </div>
 
-          <div>
-            <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
-              <span>Brillo</span>
-              <span className="font-mono font-bold">{cfg.brightness}</span>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Brillo</span>
+                <span className="font-mono font-bold">{cfg.brightness}</span>
+              </div>
+              <input
+                type="range"
+                min={-80}
+                max={80}
+                value={cfg.brightness}
+                onChange={(e) => setCfg((c) => ({ ...c, brightness: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
             </div>
-            <input
-              type="range"
-              min={-80}
-              max={80}
-              value={cfg.brightness}
-              onChange={(e) => setCfg((c) => ({ ...c, brightness: Number(e.target.value) }))}
-              className="w-full accent-red-600"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
-              <span>Contraste</span>
-              <span className="font-mono font-bold">{cfg.contrast}</span>
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Contraste</span>
+                <span className="font-mono font-bold">{cfg.contrast}</span>
+              </div>
+              <input
+                type="range"
+                min={-80}
+                max={100}
+                value={cfg.contrast}
+                onChange={(e) => setCfg((c) => ({ ...c, contrast: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
             </div>
-            <input
-              type="range"
-              min={-80}
-              max={100}
-              value={cfg.contrast}
-              onChange={(e) => setCfg((c) => ({ ...c, contrast: Number(e.target.value) }))}
-              className="w-full accent-red-600"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
-              <span>Gamma (medios tonos)</span>
-              <span className="font-mono font-bold">{cfg.gamma.toFixed(2)}</span>
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Gamma</span>
+                <span className="font-mono font-bold">{cfg.gamma.toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min={0.4}
+                max={2.2}
+                step={0.05}
+                value={cfg.gamma}
+                onChange={(e) => setCfg((c) => ({ ...c, gamma: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
             </div>
-            <input
-              type="range"
-              min={0.4}
-              max={2.2}
-              step={0.05}
-              value={cfg.gamma}
-              onChange={(e) => setCfg((c) => ({ ...c, gamma: Number(e.target.value) }))}
-              className="w-full accent-red-600"
-            />
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Nitidez (Sharpen)</span>
+                <span className="font-mono font-bold">{cfg.sharpen}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={cfg.sharpen}
+                onChange={(e) => setCfg((c) => ({ ...c, sharpen: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
           </div>
 
           {cfg.algorithm === 'threshold' && (
             <div>
-              <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+              <div className="flex justify-between text-[10px] text-slate-600">
                 <span>Umbral Blanco/Negro</span>
                 <span className="font-mono font-bold">{cfg.threshold}</span>
               </div>
@@ -354,13 +661,13 @@ export default function LaserPhotoPrep() {
               className="rounded border-slate-300 text-red-600"
             />
             <Contrast className="w-3.5 h-3.5 text-slate-500" />
-            <span>Invertir (para Acrílico Negro / Pizarra / Vidrio)</span>
+            <span>Invertir (Acrílico Transparente / Negro / Pizarra)</span>
           </label>
         </div>
 
         {/* TAMAÑO FÍSICO Y DPI */}
         <div className="pt-3 border-t border-slate-100 space-y-2">
-          <div className="font-bold text-slate-700">4. Tamaño Físico de Grabado</div>
+          <div className="font-bold text-slate-700">5. Tamaño Físico de Grabado</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-[10px] text-slate-500 mb-0.5">Ancho (mm)</label>
@@ -378,7 +685,7 @@ export default function LaserPhotoPrep() {
               <select
                 value={cfg.dpi}
                 onChange={(e) => setCfg((c) => ({ ...c, dpi: Number(e.target.value) }))}
-                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold"
               >
                 <option value={150}>150 DPI (Rápido)</option>
                 <option value={254}>254 DPI (CO2 Estándar)</option>
@@ -401,6 +708,11 @@ export default function LaserPhotoPrep() {
                 <span className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-slate-600">
                   {meta.outW} × {meta.outH} px ({cfg.dpi} DPI)
                 </span>
+                {cfg.mirror && (
+                  <span className="px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-[10px] font-bold">
+                    Espejado
+                  </span>
+                )}
               </>
             ) : (
               <span className="text-slate-500">Sube una imagen para previsualizar el tramado láser</span>
@@ -435,7 +747,7 @@ export default function LaserPhotoPrep() {
               <ImageIcon className="w-12 h-12 text-slate-300 mx-auto" />
               <div className="font-bold text-slate-700 text-sm">Preparador de Fotos para Grabado Láser</div>
               <p>
-                Convierte fotos de clientes (retratos, mascotas, logos JPG/PNG) en imágenes 1-bit listas para grabar en madera, MDF, acrílico negro o pizarra en LightBurn / RDWorks.
+                Convierte fotos de clientes en imágenes 1-bit con remoción de fondo, viñeta suave para acrílico transparente, realce de nitidez, espejado y dithering listo para LightBurn (<em>Pass-Through</em>).
               </p>
             </div>
           ) : (
