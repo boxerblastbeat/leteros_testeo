@@ -9,6 +9,7 @@ import {
   Eye,
   Scissors,
   Sparkles,
+  ExternalLink,
 } from 'lucide-react';
 import {
   generateBoxPanels,
@@ -25,12 +26,38 @@ const BOX_MODELS = [
   { id: 'open', label: 'Caja Abierta / Bandeja', desc: '5 caras, borde superior liso' },
   { id: 'fitted_lid', label: 'Tapa Exterior Calzada', desc: 'Estilo caja de regalo / estuche (10 piezas)' },
   { id: 'sliding', label: 'Tapa Deslizante', desc: 'Frente rebajado + tapa con tirador' },
+  { id: 'hinged_box', label: 'Tapa Abatible (Bisagra)', desc: 'Con perforaciones de bisagra trasera' },
   { id: 'urn', label: 'Urna con Ranura', desc: 'Caja cerrada con ranura superior' },
   { id: 'organizer', label: 'Organizador c/ Divisores', desc: 'Caja abierta + tabiques cruzados' },
   { id: 'crate', label: 'Cajón con Asas Laterales', desc: 'Ideal madera / MDF / CNC con agarres' },
   { id: 'hopper', label: 'Exhibidor Frente Bajo', desc: 'Para tarjetas, folletos y mostrador' },
   { id: 'display_stand', label: 'Porta-Menú / QR Vertical', desc: 'Panel vertical encastrado en base' },
+  { id: 'napkin_holder', label: 'Porta-Servilletas / Folletos', desc: 'Base con 2 ranuras + 2 paredes' },
+  { id: 'shelf', label: 'Repisa Exhibidor Multinivel', desc: 'Exhibidor vertical con repisas encastrables' },
+  { id: 'wine_box', label: 'Caja Botella / Regalo Ventana', desc: 'Caja vertical con ventana frontal calada' },
+  { id: 'wall_rack', label: 'Repisa de Muro (2 Hoyos)', desc: 'Placa con fijación a muro + repisa y escuadras' },
   { id: 'easel', label: 'Atril / Soporte de Placas', desc: 'Soporte 3 piezas para placas o trofeos' },
+  { id: 'hex_box', label: 'Caja Hexagonal (6 Caras)', desc: 'Base y tapa hexagonal + 6 paredes' },
+];
+
+// Catálogo curado de generadores avanzados Open Source de Boxes.py (pre-llenados con tus medidas y espesor)
+const BOXES_PY_CATALOG = [
+  { slug: 'FlexBox', name: 'Caja Bisagra Viva (FlexBox)', cat: 'Bisagras Curvas' },
+  { slug: 'FlexBox2', name: 'Estuche Curvo (FlexBox2)', cat: 'Bisagras Curvas' },
+  { slug: 'RoundedBox', name: 'Caja Esquinas Redondeadas', cat: 'Bisagras Curvas' },
+  { slug: 'HeartBox', name: 'Caja Forma Corazón', cat: 'Regalos' },
+  { slug: 'StarBox', name: 'Caja Forma Estrella', cat: 'Regalos' },
+  { slug: 'TrafficLight', name: 'Caja Semáforo / 3 Niveles', cat: 'Especiales' },
+  { slug: 'CardBox', name: 'Caja para Tarjetas / Mazos', cat: 'Oficina' },
+  { slug: 'DisplayShelf', name: 'Exhibidor Escalonado Tienda', cat: 'Exhibidores' },
+  { slug: 'SlantedDisplay', name: 'Exhibidor Inclinado Mostrador', cat: 'Exhibidores' },
+  { slug: 'MagazineFile', name: 'Archivador Revistero', cat: 'Oficina' },
+  { slug: 'PaintStorage', name: 'Organizador Pinturas / Frascos', cat: 'Taller' },
+  { slug: 'ElectronicsBox', name: 'Gabinete Electrónica c/ Tornillos', cat: 'Industrial' },
+  { slug: 'Console2', name: 'Consola / Panel Inclinado', cat: 'Industrial' },
+  { slug: 'WineRack', name: 'Botellero Modular Vino', cat: 'Madera / CNC' },
+  { slug: 'TrayInsert', name: 'Bandeja Organizadora Cajón', cat: 'Organización' },
+  { slug: 'UniversalBox', name: 'Caja Universal Avanzada', cat: 'Cajas' },
 ];
 
 const MATERIAL_STYLES = [
@@ -167,8 +194,10 @@ export default function LaserBoxDesigner() {
       {/* PANEL DE PARÁMETROS */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4 text-xs">
         <div>
-          <label className="block font-bold text-slate-700 mb-1.5">1. Modelo de Estructura</label>
-          <div className="grid grid-cols-1 gap-1.5">
+          <label className="block font-bold text-slate-700 mb-1.5">
+            1. Modelo de Estructura ({BOX_MODELS.length} modelos)
+          </label>
+          <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
             {BOX_MODELS.map((m) => (
               <button
                 key={m.id}
@@ -658,6 +687,53 @@ export default function LaserBoxDesigner() {
             </div>
           </div>
         )}
+
+        {/* CATÁLOGO AVANZADO BOXES.PY (OPEN SOURCE) PRE-LLENADO CON TUS MEDIDAS */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-heading font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-red-600" />
+                <span>Generadores Avanzados Boxes.py (Open Source · +100 modelos)</span>
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Abre cualquier diseño avanzado pre-cargado con tus medidas actuales (<strong>{cfg.width}×{cfg.depth}×{cfg.height} mm</strong>, espesor <strong>{cfg.thickness} mm</strong>, kerf <strong>{cfg.kerf} mm</strong>). Descarga el <code>.svg</code> y súbelo a tu <em>Biblioteca SVG</em>.
+              </p>
+            </div>
+            <a
+              href="https://boxes.hackerspace-bamberg.de/"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-red-600 hover:underline inline-flex items-center gap-1"
+            >
+              <span>Ver catálogo completo</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+
+          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-2">
+            {BOXES_PY_CATALOG.map((item) => {
+              const url = `https://boxes.hackerspace-bamberg.de/${item.slug}?x=${cfg.width}&y=${cfg.depth}&h=${cfg.height}&thickness=${cfg.thickness}&burn=${cfg.kerf}`;
+              return (
+                <a
+                  key={item.slug}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-300 transition flex flex-col justify-between gap-1 group"
+                >
+                  <div className="flex items-start justify-between gap-1">
+                    <span className="text-[11px] font-bold text-slate-800 group-hover:text-red-700 leading-tight">
+                      {item.name}
+                    </span>
+                    <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-red-600 shrink-0 mt-0.5" />
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400">{item.cat}</span>
+                </a>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

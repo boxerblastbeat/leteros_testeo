@@ -324,6 +324,86 @@ export function generateBoxPanels({
     pushPanel('leg_left', 'Pata Izquierda', legW, H, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, legCutout);
     pushPanel('leg_right', 'Pata Derecha', legW, H, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, legCutout);
     pushPanel('crossbar', 'Travesaño Soporte', W, Math.max(30, Math.round(H * 0.42)), { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, crossCutouts);
+  } else if (model === 'hinged_box') {
+    // Caja con tapa abatible (bisagra con pasador en laterales traseros)
+    const pinR = Math.max(1.8, Math.min(3.5, T * 0.6));
+    const sideHoles = [{ type: 'circle', cx: D - Math.max(10, T * 3), cy: Math.max(10, T * 3), r: pinR }];
+    pushPanel('bottom', 'Base', W, D, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('front', 'Frente', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('back', 'Trasera', W, Math.max(20, H - T), { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('left', 'Lat. Izq. (Bisagra)', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' }, sideHoles);
+    pushPanel('right', 'Lat. Der. (Bisagra)', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' }, sideHoles);
+    pushPanel('lid', 'Tapa Abatible', W + T * 2, D + T * 2, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, [
+      { type: 'circle', cx: (W + T * 2) / 2, cy: Math.min(18, D * 0.2), r: 5 },
+    ]);
+  } else if (model === 'shelf') {
+    // Exhibidor / Repisa vertical multinivel (3 repisas encastrables)
+    const levels = Math.max(2, Math.min(4, (parseInt(dividersY, 10) || 2) + 1));
+    const slotW = fmt(Math.max(1, T - K));
+    const tabLen = Math.max(20, Math.round(D * 0.45));
+    const sideCutouts = [];
+    for (let i = 1; i < levels; i++) {
+      const sy = (H / levels) * i;
+      sideCutouts.push({ type: 'rect', x: (D - tabLen) / 2, y: sy - slotW / 2, w: tabLen, h: slotW });
+    }
+    pushPanel('back', 'Respaldo', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('left', 'Lateral Izq.', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'flat' }, sideCutouts);
+    pushPanel('right', 'Lateral Der.', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'flat' }, sideCutouts);
+    pushPanel('bottom', 'Base Inferior', W, D, { top: 'tabs', right: 'tabs', bottom: 'flat', left: 'tabs' });
+    for (let i = 1; i < levels; i++) {
+      pushPanel(`shelf-${i}`, `Repisa #${i}`, W, D, { top: 'flat', right: 'tabs', bottom: 'flat', left: 'tabs' });
+    }
+  } else if (model === 'napkin_holder') {
+    // Porta-Servilletas / Porta-Folletos vertical (base con 2 ranuras + 2 paredes)
+    const slotW = fmt(Math.max(1, T - K));
+    const gap = Math.max(18, Math.min(D * 0.45, D - T * 4));
+    const y1 = (D - gap) / 2 - slotW / 2;
+    const y2 = (D + gap) / 2 - slotW / 2;
+    const baseCutouts = [
+      { type: 'rect', x: W * 0.15, y: y1, w: W * 0.7, h: slotW },
+      { type: 'rect', x: W * 0.15, y: y2, w: W * 0.7, h: slotW },
+    ];
+    pushPanel('base', 'Base con 2 Ranuras', W, D, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, baseCutouts);
+    pushPanel('wall_front', 'Pared Frontal', W, H, { top: 'flat', right: 'flat', bottom: 'tabs', left: 'flat' });
+    pushPanel('wall_back', 'Pared Trasera', W, H, { top: 'flat', right: 'flat', bottom: 'tabs', left: 'flat' });
+  } else if (model === 'wine_box') {
+    // Caja para Botella de Vino / Regalo con ventana frontal calada
+    const winW = Math.max(30, Math.round(W * 0.55));
+    const winH = Math.max(50, Math.round(H * 0.52));
+    const frontCutout = [{ type: 'rect', x: (W - winW) / 2, y: (H - winH) / 2, w: winW, h: winH }];
+    pushPanel('bottom', 'Base', W, D, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('top', 'Tapa', W, D, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('front', 'Frente (Ventana)', W, H, { top: 'slots', right: 'tabs', bottom: 'slots', left: 'tabs' }, frontCutout);
+    pushPanel('back', 'Trasera', W, H, { top: 'slots', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('left', 'Lateral Izq.', D, H, { top: 'slots', right: 'slots', bottom: 'slots', left: 'slots' });
+    pushPanel('right', 'Lateral Der.', D, H, { top: 'slots', right: 'slots', bottom: 'slots', left: 'slots' });
+  } else if (model === 'wall_rack') {
+    // Repisa / Organizador de Muro (respaldo con 2 hoyos + repisa + 2 escuadras)
+    const slotW = fmt(Math.max(1, T - K));
+    const backCutouts = [
+      { type: 'circle', cx: Math.max(14, W * 0.12), cy: Math.max(14, H * 0.18), r: 3.5 },
+      { type: 'circle', cx: W - Math.max(14, W * 0.12), cy: Math.max(14, H * 0.18), r: 3.5 },
+      { type: 'rect', x: W * 0.12, y: H * 0.52 - slotW / 2, w: W * 0.76, h: slotW },
+    ];
+    pushPanel('backplate', 'Placa Muro (2 Hoyos)', W, H, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, backCutouts);
+    pushPanel('shelf', 'Repisa Encastrada', W, D, { top: 'tabs', right: 'flat', bottom: 'flat', left: 'flat' });
+    pushPanel('bracket_l', 'Escuadra Izq.', D, Math.max(25, Math.round(H * 0.42)), { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' });
+    pushPanel('bracket_r', 'Escuadra Der.', D, Math.max(25, Math.round(H * 0.42)), { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' });
+  } else if (model === 'hex_box') {
+    // Caja Hexagonal (6 paredes iguales + base y tapa hexagonales)
+    const side = fmt(Math.max(25, W / 2));
+    const hexPts = Array.from({ length: 6 }, (_, i) => {
+      const a = (Math.PI / 3) * i;
+      return [fmt(side + side * Math.cos(a)), fmt(side * Math.sqrt(3) / 2 + side * Math.sin(a))];
+    });
+    hexPts.push(hexPts[0]);
+    const hexW = fmt(side * 2);
+    const hexH = fmt(side * Math.sqrt(3));
+    panels.push({ id: 'hex_bottom', label: 'Base Hexagonal', innerW: hexW, innerH: hexH, outerW: hexW, outerH: hexH, points: hexPts, cutouts: [] });
+    panels.push({ id: 'hex_top', label: 'Tapa Hexagonal', innerW: hexW, innerH: hexH, outerW: hexW, outerH: hexH, points: hexPts, cutouts: [] });
+    for (let i = 1; i <= 6; i++) {
+      pushPanel(`hex_wall_${i}`, `Cara #${i}`, side, H, { top: 'flat', right: 'tabs', bottom: 'flat', left: 'slots' });
+    }
   }
 
   // Empaquetado 2D en filas con separación de 5 mm
