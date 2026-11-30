@@ -229,7 +229,8 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
   const invGamma = 1 / gamma;
 
   for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    const isTransparent = data[i + 3] < 25 || (bgMask && bgMask[p] === 1);
+    const alpha = data[i + 3] / 255;
+    const isTransparent = alpha < 0.22 || (bgMask && bgMask[p] === 1);
     if (isTransparent) {
       // Fondo removido = SIEMPRE blanco (255 = el láser NO dispara) incluso si Invertir está activo
       gray[p] = 255;
@@ -240,7 +241,8 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
     lum = Math.max(0, Math.min(255, lum));
     lum = 255 * Math.pow(lum / 255, invGamma);
     if (cfg.invert) lum = 255 - lum;
-    gray[p] = lum;
+    // Difuminar suavemente bordes semitransparentes del recorte IA hacia blanco (sin manchas oscuras sueltas)
+    gray[p] = lum * alpha + 255 * (1 - alpha);
   }
 
   // 3. Realce de nitidez (Unsharp Mask)
@@ -1039,7 +1041,7 @@ export default function LaserPhotoPrep() {
           ) : (
             <div className="relative max-w-full flex items-center justify-center">
               <img
-                src={sourceUrl}
+                src={originalUrl || sourceUrl}
                 alt="Original"
                 className={`max-w-full max-h-[460px] object-contain rounded-xl border border-slate-300 shadow-sm ${
                   showOriginal ? 'block' : 'hidden'
