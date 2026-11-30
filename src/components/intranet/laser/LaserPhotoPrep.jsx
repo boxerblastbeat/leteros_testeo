@@ -185,11 +185,15 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
   const dpi = Number(cfg.dpi) || 254;
   const targetWidthMm = Math.max(15, Number(cfg.widthMm) || 100);
 
-  // Recorte por porcentajes (0..45% por cada lado) aplicado sobre la imagen fuente
-  const cL = Math.max(0, Math.min(45, Number(cfg.cropLeft) || 0)) / 100;
-  const cR = Math.max(0, Math.min(45, Number(cfg.cropRight) || 0)) / 100;
-  const cT = Math.max(0, Math.min(45, Number(cfg.cropTop) || 0)) / 100;
-  const cB = Math.max(0, Math.min(45, Number(cfg.cropBottom) || 0)) / 100;
+  // Recorte por porcentajes aplicado sobre la imagen fuente (siempre dejando al menos 15% útil)
+  const rawL = Math.max(0, Math.min(75, Number(cfg.cropLeft) || 0));
+  const rawR = Math.max(0, Math.min(75, Number(cfg.cropRight) || 0));
+  const rawT = Math.max(0, Math.min(75, Number(cfg.cropTop) || 0));
+  const rawB = Math.max(0, Math.min(75, Number(cfg.cropBottom) || 0));
+  const cL = (rawL + rawR > 85 ? rawL * (85 / (rawL + rawR)) : rawL) / 100;
+  const cR = (rawL + rawR > 85 ? rawR * (85 / (rawL + rawR)) : rawR) / 100;
+  const cT = (rawT + rawB > 85 ? rawT * (85 / (rawT + rawB)) : rawT) / 100;
+  const cB = (rawT + rawB > 85 ? rawB * (85 / (rawT + rawB)) : rawB) / 100;
 
   const sx = Math.round(srcImg.naturalWidth * cL);
   const sy = Math.round(srcImg.naturalHeight * cT);
@@ -575,8 +579,8 @@ export default function LaserPhotoPrep() {
   const handleAutoCrop = () => {
     const img = imgRef.current;
     if (!img) return;
-    // Analizar en resolución ligera (máx 400px) para encontrar el recuadro exacto del sujeto
-    const maxS = 400;
+    // Analizar proyección por filas y columnas (ignora píxeles/manchas aisladas de ruido)
+    const maxS = 360;
     const sc = Math.min(1, maxS / Math.max(img.naturalWidth, img.naturalHeight));
     const tw = Math.max(16, Math.round(img.naturalWidth * sc));
     const th = Math.max(16, Math.round(img.naturalHeight * sc));
@@ -587,41 +591,54 @@ export default function LaserPhotoPrep() {
     tctx.drawImage(img, 0, 0, tw, th);
     const { data } = tctx.getImageData(0, 0, tw, th);
 
-    let minX = tw;
-    let maxX = 0;
-    let minY = th;
-    let maxY = 0;
-    let found = false;
+    const colHits = new Uint32Array(tw);
+    const rowHits = new Uint32Array(th);
 
     for (let y = 0; y < th; y++) {
       for (let x = 0; x < tw; x++) {
         const i = (y * tw + x) * 4;
         const alpha = data[i + 3];
-        const isWhite = data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245;
-        if (alpha >= 60 && !isWhite) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-          found = true;
+        const isWhite = data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240;
+        const isSubject = aiApplied ? alpha >= 115 : alpha >= 115 && !isWhite;
+        if (isSubject) {
+          colHits[x]++;
+          rowHits[y]++;
         }
       }
     }
 
-    if (!found || maxX <= minX || maxY <= minY) {
+    // Exigir al menos 1.5% de píxeles sólidos en la columna/fila para ignorar puntos sueltos en las esquinas
+    const minColPixels = Math.max(3, Math.round(th * 0.015));
+    const minRowPixels = Math.max(3, Math.round(tw * 0.015));
+
+    let minX = 0;
+    while (minX < tw && colHits[minX] < minColPixels) minX++;
+    let maxX = tw - 1;
+    while (maxX > minX && colHits[maxX] < minColPixels) maxX--;
+
+    let minY = 0;
+    while (minY < th && rowHits[minY] < minRowPixels) minY++;
+    let maxY = th - 1;
+    while (maxY > minY && rowHits[maxY] < minRowPixels) maxY--;
+
+    if (maxX <= minX || maxY <= minY) {
       showToast('No se detectaron márgenes vacíos para recortar', 'info');
       return;
     }
 
     // Dejar 2% de respiro alrededor del sujeto
     const pad = 2;
-    const cropLeft = Math.max(0, Math.min(45, Math.round((minX / tw) * 100) - pad));
-    const cropRight = Math.max(0, Math.min(45, Math.round(((tw - 1 - maxX) / tw) * 100) - pad));
-    const cropTop = Math.max(0, Math.min(45, Math.round((minY / th) * 100) - pad));
-    const cropBottom = Math.max(0, Math.min(45, Math.round(((th - 1 - maxY) / th) * 100) - pad));
+    const cropLeft = Math.max(0, Math.min(70, Math.round((minX / tw) * 100) - pad));
+    const cropRight = Math.max(0, Math.min(70, Math.round(((tw - 1 - maxX) / tw) * 100) - pad));
+    const cropTop = Math.max(0, Math.min(70, Math.round((minY / th) * 100) - pad));
+    const cropBottom = Math.max(0, Math.min(70, Math.round(((th - 1 - maxY) / th) * 100) - pad));
 
     setCfg((c) => ({ ...c, cropLeft, cropRight, cropTop, cropBottom }));
-    showToast('Márgenes vacíos recortados automáticamente alrededor del sujeto');
+    if (cropLeft === 0 && cropRight === 0 && cropTop === 0 && cropBottom === 0) {
+      showToast('La imagen ya está ajustada a los bordes (usa los sliders manuales si quieres acercar más)', 'info');
+    } else {
+      showToast(`Recorte aplicado: Izq ${cropLeft}% · Der ${cropRight}% · Arr ${cropTop}% · Abj ${cropBottom}%`);
+    }
   };
 
   const handleRestoreOriginalBg = () => {
@@ -853,7 +870,7 @@ export default function LaserPhotoPrep() {
               <input
                 type="range"
                 min={0}
-                max={45}
+                max={70}
                 value={cfg.cropLeft}
                 onChange={(e) => setCfg((c) => ({ ...c, cropLeft: Number(e.target.value) }))}
                 className="w-full accent-red-600"
@@ -867,7 +884,7 @@ export default function LaserPhotoPrep() {
               <input
                 type="range"
                 min={0}
-                max={45}
+                max={70}
                 value={cfg.cropRight}
                 onChange={(e) => setCfg((c) => ({ ...c, cropRight: Number(e.target.value) }))}
                 className="w-full accent-red-600"
@@ -881,7 +898,7 @@ export default function LaserPhotoPrep() {
               <input
                 type="range"
                 min={0}
-                max={45}
+                max={70}
                 value={cfg.cropTop}
                 onChange={(e) => setCfg((c) => ({ ...c, cropTop: Number(e.target.value) }))}
                 className="w-full accent-red-600"
@@ -895,7 +912,7 @@ export default function LaserPhotoPrep() {
               <input
                 type="range"
                 min={0}
-                max={45}
+                max={70}
                 value={cfg.cropBottom}
                 onChange={(e) => setCfg((c) => ({ ...c, cropBottom: Number(e.target.value) }))}
                 className="w-full accent-red-600"
