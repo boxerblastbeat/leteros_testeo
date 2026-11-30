@@ -1235,7 +1235,7 @@ export default function LaserPhotoPrep() {
                   title="Volver a la foto original y reiniciar todos los parámetros"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Volver al inicio</span>
+                  <span>Reset</span>
                 </button>
                 <button
                   type="button"
