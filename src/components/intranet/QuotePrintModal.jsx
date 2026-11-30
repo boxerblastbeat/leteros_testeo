@@ -1,21 +1,97 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, X, MessageCircle } from 'lucide-react';
 import { COMPANY_INFO } from '../../data/company';
-import { formatCLP, formatDateCL, DELIVERY_LABELS } from '../../lib/formatters';
+import { formatCLP, DELIVERY_LABELS } from '../../lib/formatters';
 import { useModalClose } from '../../lib/useModalClose';
+
+const getQuotePdfFileName = (quote) => {
+  const currentYear = new Date().getFullYear();
+  const rawClient = quote?.client_snapshot?.name || 'Cliente';
+  const cleanClient = rawClient
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9\s-_]/g, '')
+    .trim()
+    .replace(/\s+/g, '_');
+  const correlative = quote?.correlative || `COT-${currentYear}-0001`;
+  return `Cotizacion_${currentYear}_${correlative}_${cleanClient || 'Cliente'}`;
+};
+
+const formatDateDDMMYYYY = (isoDate) => {
+  if (!isoDate) {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    return `${dd}-${mm}-${now.getFullYear()}`;
+  }
+  const d = new Date(isoDate.length === 10 ? `${isoDate}T12:00:00` : isoDate);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}-${mm}-${d.getFullYear()}`;
+};
+
+const parseItemDetails = (item) => {
+  const rawDetail = String(item?.detail || '').trim();
+  const segments = rawDetail
+    ? rawDetail.split('|').map((s) => s.trim()).filter(Boolean)
+    : [];
+
+  const detailLines = [];
+  let finishesText = '';
+
+  for (const seg of segments) {
+    if (/^acabados:/i.test(seg)) {
+      finishesText = seg;
+    } else {
+      detailLines.push(seg);
+    }
+  }
+
+  if (!finishesText) {
+    const finArr = item?.selectedFinishes || item?.selectedOptions || [];
+    if (Array.isArray(finArr) && finArr.length > 0) {
+      finishesText = `Acabados: ${finArr.join(', ')}`;
+    }
+  }
+
+  return {
+    descriptionText: detailLines.join(' · '),
+    finishesText,
+  };
+};
 
 export default function QuotePrintModal({ quote, onClose }) {
   const { handleClose, handleBackdropClick } = useModalClose(Boolean(quote), onClose, {
     confirm: false,
   });
 
+  useEffect(() => {
+    if (!quote) return undefined;
+    const prevTitle = document.title;
+    document.title = getQuotePdfFileName(quote);
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [quote]);
+
   if (!quote) return null;
 
   const client = quote.client_snapshot || {};
+  const pdfFileName = getQuotePdfFileName(quote);
+  const taxRate = Number(quote.tax_rate ?? 19);
+  const validityDays = quote.validity_days || 15;
+
+  const handlePrint = () => {
+    document.title = pdfFileName;
+    window.print();
+  };
+
   const whatsappText = encodeURIComponent(
     `Hola ${client.name || ''}, te enviamos el resumen de tu cotización *${quote.correlative}* de *${COMPANY_INFO.name}*:\n` +
       `• Total Neto: ${formatCLP(quote.subtotal)}\n` +
-      `• IVA (${quote.tax_rate ?? 19}%): ${formatCLP(quote.tax_amount)}\n` +
+      (taxRate > 0 ? `• IVA (${taxRate}%): ${formatCLP(quote.tax_amount)}\n` : '') +
       `• *TOTAL: ${formatCLP(quote.total)}*\n` +
       `• Plazo estimado: ${quote.manufacturing_days || '5 a 7 días hábiles'}\n\n` +
       `Quedamos atentos a tu confirmación.`
@@ -26,18 +102,19 @@ export default function QuotePrintModal({ quote, onClose }) {
     ? `https://wa.me/${cleanPhone.startsWith('56') ? cleanPhone : `56${cleanPhone}`}?text=${whatsappText}`
     : `https://wa.me/?text=${whatsappText}`;
 
-  return (
+  const modalContent = (
     <div
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm overflow-y-auto p-2.5 sm:p-6"
+      className="print-modal-overlay fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm overflow-y-auto p-2.5 sm:p-6"
     >
-      <div className="max-w-4xl mx-auto">
+      <div className="print-modal-container max-w-[210mm] mx-auto">
         {/* Action Bar (hidden on print) */}
         <div className="no-print flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 mb-3 sm:mb-4 bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 shadow-lg">
-          <div className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2 min-w-0">
+          <div className="text-xs sm:text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2 min-w-0">
             <span className="font-mono text-red-600 shrink-0">{quote.correlative}</span>
-            <span className="text-slate-300 hidden sm:inline">·</span>
-            <span className="text-slate-600 hidden sm:inline truncate">Vista Previa Documento Carta</span>
+            <span className="hidden md:inline-block text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-mono truncate max-w-[320px]">
+              PDF: {pdfFileName}.pdf
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
             <a
@@ -50,13 +127,15 @@ export default function QuotePrintModal({ quote, onClose }) {
               <span>WhatsApp</span>
             </a>
             <button
-              onClick={() => window.print()}
+              type="button"
+              onClick={handlePrint}
               className="flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition flex items-center gap-1.5"
             >
               <Printer className="w-4 h-4 shrink-0" />
               <span>Imprimir / PDF</span>
             </button>
             <button
+              type="button"
               onClick={handleClose}
               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition shrink-0"
               aria-label="Cerrar vista previa"
@@ -67,193 +146,275 @@ export default function QuotePrintModal({ quote, onClose }) {
         </div>
 
         {/* Printable Letter Document */}
-        <div className="print-sheet bg-white text-zinc-900 rounded-2xl p-4 sm:p-10 shadow-2xl space-y-5 sm:space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-4 sm:gap-6 pb-5 border-b-2 border-red-600">
-            <div className="space-y-1 min-w-0">
-              <img
-                src="/logo.svg"
-                alt={COMPANY_INFO.name}
-                className="h-10 sm:h-11 w-auto object-contain mb-2"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-              <h1 className="font-heading text-lg sm:text-xl font-bold text-zinc-950">{COMPANY_INFO.name}</h1>
-              <p className="text-xs text-zinc-600">{COMPANY_INFO.giro}</p>
-              <p className="text-xs text-zinc-600">
-                RUT: <strong>{COMPANY_INFO.rut}</strong> · {COMPANY_INFO.address}
+        <div className="print-sheet bg-white text-slate-900 text-[10.5px] leading-tight rounded-2xl p-4 sm:p-6 shadow-2xl border border-slate-200 space-y-3">
+          {/* Encabezado: Logo, Datos Empresa y Correlativo */}
+          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-3 border-b-2 border-zinc-900 pb-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                <img
+                  src="/logo.svg"
+                  alt={COMPANY_INFO.name}
+                  className="h-10 sm:h-11 w-auto object-contain"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+                <span className="text-[10px] font-bold text-zinc-500 font-mono">SpA</span>
+              </div>
+              <p className="text-[11px] font-bold text-zinc-900 tracking-wider uppercase">
+                LETREROS COMERCIALES, GRÁFICA PUBLICITARIA
               </p>
-              <p className="text-xs text-zinc-600 break-all sm:break-normal">
-                {COMPANY_INFO.phone} · {COMPANY_INFO.email} · {COMPANY_INFO.web}
+              <p className="text-[10px] text-zinc-600 mt-0.5">
+                {COMPANY_INFO.address} • Tel: {COMPANY_INFO.phone}
+              </p>
+              <p className="text-[10px] text-zinc-600 font-mono">
+                RUT: {COMPANY_INFO.rut} • {COMPANY_INFO.email} • {COMPANY_INFO.web}
               </p>
             </div>
 
-            <div className="border-2 border-zinc-900 rounded-xl px-4 sm:px-5 py-3 text-left sm:text-right print:text-right w-full sm:w-auto sm:min-w-[210px] shrink-0">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-red-600">
-                Cotización Formal
+            <div className="text-left sm:text-right print:text-right shrink-0">
+              <div className="border-2 border-red-600 px-3 py-1.5 rounded-lg bg-red-50/70 inline-block text-right">
+                <span className="text-[9px] font-black text-zinc-700 uppercase tracking-widest block">
+                  COTIZACIÓN FORMAL
+                </span>
+                <span className="text-xl font-mono font-black text-red-600">
+                  {quote.correlative}
+                </span>
               </div>
-              <div className="font-mono text-lg sm:text-xl font-extrabold text-zinc-950 mt-0.5">
-                {quote.correlative}
-              </div>
-              <div className="text-xs text-zinc-600 mt-1">
-                Fecha: <strong>{formatDateCL(quote.created_at)}</strong>
-              </div>
+              <p className="text-[10px] text-zinc-700 mt-1">
+                <strong>Emisión:</strong> {formatDateDDMMYYYY(quote.created_at)}
+              </p>
+              <p className="text-[10px] text-zinc-700">
+                <strong>Validez:</strong> {validityDays} días
+              </p>
               {quote.oc_number && (
-                <div className="text-xs text-zinc-700 mt-0.5">
-                  Ref. OC: <strong>{quote.oc_number}</strong>
-                </div>
+                <p className="text-[10px] text-zinc-700">
+                  <strong>Ref. OC:</strong> {quote.oc_number}
+                </p>
               )}
             </div>
           </div>
 
-          {/* Client & Delivery Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 sm:gap-6 bg-zinc-50 border border-zinc-200 rounded-xl p-4 text-xs">
-            <div className="space-y-1 min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                Datos del Cliente
-              </div>
-              <div className="text-sm font-bold text-zinc-950 break-words">{client.name || 'Cliente'}</div>
-              {client.rut && <div>RUT: {client.rut}</div>}
-              {client.contact_name && <div>Contacto: {client.contact_name}</div>}
-              {client.phone && <div>Teléfono: {client.phone}</div>}
-              {client.email && <div className="break-all">Email: {client.email}</div>}
-            </div>
-            <div className="space-y-1 min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                Condiciones y Entrega
-              </div>
-              <div>
+          {/* Datos del Cliente y Condiciones Comerciales */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 bg-zinc-50 p-3 rounded-lg border border-zinc-200 text-[11px]">
+            <div className="space-y-0.5 min-w-0">
+              <span className="text-[9px] uppercase font-bold text-red-600 tracking-wider block">
+                DATOS DEL CLIENTE:
+              </span>
+              <strong className="text-xs text-black block mt-0.5 break-words">
+                {client.name || 'Cliente'}
+              </strong>
+              {client.contact_name && (
+                <p className="text-zinc-800 font-medium">
+                  <strong>Atención:</strong> {client.contact_name}
+                </p>
+              )}
+              {client.rut && <p className="text-zinc-700 font-mono">RUT: {client.rut}</p>}
+              <p className="text-zinc-700 mt-0.5">
                 Modalidad:{' '}
-                <strong>{DELIVERY_LABELS[quote.delivery_method] || quote.delivery_method}</strong>
-              </div>
-              {quote.delivery_address && <div className="break-words">Dirección: {quote.delivery_address}</div>}
-              <div>
-                Plazo de fabricación: <strong>{quote.manufacturing_days || '5 a 7 días hábiles'}</strong>
-              </div>
-              <div>
-                Forma de pago: <strong>{quote.payment_terms || '50% abono / 50% entrega'}</strong>
-              </div>
+                <strong>
+                  {DELIVERY_LABELS[quote.delivery_method] ||
+                    quote.delivery_method ||
+                    'Retiro en Taller (Olivar)'}
+                </strong>
+              </p>
+              {quote.delivery_address && (
+                <p className="text-zinc-700 break-words">
+                  {quote.delivery_method === 'instalacion'
+                    ? 'Lugar Instalación'
+                    : 'Dirección Entrega'}
+                  : {quote.delivery_address}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-0.5 min-w-0">
+              <span className="text-[9px] uppercase font-bold text-zinc-600 tracking-wider block">
+                CONDICIONES COMERCIALES:
+              </span>
+              <p className="text-zinc-800 mt-0.5">
+                WhatsApp / Contacto: {client.phone || '-'}
+              </p>
+              <p className="text-zinc-800 break-all sm:break-normal">
+                Email: {client.email || '-'}
+              </p>
+              <p className="text-zinc-800">
+                <strong>Condición de Pago:</strong>{' '}
+                {quote.payment_terms || '50% abono / 50% entrega'}
+              </p>
+              <p className="text-zinc-800">
+                <strong>Plazo de Fabricación:</strong>{' '}
+                {quote.manufacturing_days || '5 a 7 días hábiles'}
+              </p>
             </div>
           </div>
 
-          {/* Items Table */}
-          <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-            <table className="w-full min-w-[540px] sm:min-w-0 text-xs border-collapse">
+          {/* Tabla de Trabajos */}
+          <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 print:overflow-visible print:mx-0 print:px-0">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-zinc-900 text-white">
-                  <th className="py-2.5 px-3 text-left rounded-tl-lg">#</th>
-                  <th className="py-2.5 px-3 text-left">Descripción / Especificación</th>
-                  <th className="py-2.5 px-3 text-center">Medidas</th>
-                  <th className="py-2.5 px-3 text-center">Cant.</th>
-                  <th className="py-2.5 px-3 text-right">Valor Unit.</th>
-                  <th className="py-2.5 px-3 text-right rounded-tr-lg">Total Neto</th>
+                <tr className="bg-slate-100 text-slate-900 uppercase text-[9px] font-bold tracking-wider border-y border-slate-300">
+                  <th className="py-2 px-2.5">CANT. / MEDIDAS</th>
+                  <th className="py-2 px-2.5">DESCRIPCIÓN Y COMPOSICIÓN DEL TRABAJO</th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">VALOR UNITARIO</th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">TOTAL NETO</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200 border-b border-zinc-300">
-                {(quote.items || []).map((item, idx) => (
-                  <tr key={item.id || idx}>
-                    <td className="py-3 px-3 font-mono text-zinc-500">{idx + 1}</td>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-zinc-900">{item.name}</div>
-                      {item.detail && <div className="text-zinc-600 mt-0.5">{item.detail}</div>}
-                    </td>
-                    <td className="py-3 px-3 text-center font-mono text-zinc-700 whitespace-nowrap">
-                      {item.width && item.height
-                        ? `${item.width}m × ${item.height}m`
-                        : 'Estándar'}
-                    </td>
-                    <td className="py-3 px-3 text-center font-bold">{item.quantity}</td>
-                    <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatCLP(item.unitPrice)}</td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-zinc-950 whitespace-nowrap">
-                      {formatCLP(Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)))}
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-zinc-200">
+                {(quote.items || []).map((item, idx) => {
+                  const qty = Number(item.quantity) || 0;
+                  const unitPrice = Number(item.unitPrice) || 0;
+                  const lineTotal = Math.round(qty * unitPrice);
+                  const { descriptionText, finishesText } = parseItemDetails(item);
+
+                  return (
+                    <tr key={item.id || idx} className="align-top">
+                      <td className="py-2.5 px-2.5 font-mono text-zinc-800 whitespace-nowrap">
+                        <span className="font-bold text-black block">{qty} ud</span>
+                        {item.width && item.height ? (
+                          <span className="text-[10px] text-zinc-600 block">
+                            {item.width}m × {item.height}m
+                          </span>
+                        ) : (
+                          item.unitLabel && (
+                            <span className="text-[10px] text-zinc-600 block">
+                              {item.unitLabel}
+                            </span>
+                          )
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5">
+                        <strong className="text-black block text-xs">{item.name}</strong>
+                        {descriptionText && (
+                          <p className="text-[10px] text-zinc-700 italic mt-0.5 leading-tight">
+                            {descriptionText}
+                          </p>
+                        )}
+                        {finishesText && (
+                          <span className="text-[10px] text-red-600 block mt-0.5">
+                            {finishesText}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-mono whitespace-nowrap">
+                        <div className="font-bold text-black text-xs">
+                          {formatCLP(unitPrice)} c/u
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-mono font-black text-black text-xs whitespace-nowrap">
+                        {formatCLP(lineTotal)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
-          {/* Totals & Bank Info */}
-          <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-4 sm:gap-6 items-start print-avoid-break">
-            <div className="md:col-span-7 print:col-span-7 space-y-3 text-xs order-2 md:order-1 print:order-1">
+          {/* Datos Bancarios y Resumen Financiero */}
+          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-4 pt-2 border-t border-zinc-200 print-avoid-break">
+            <div className="flex-1 w-full space-y-2">
               {quote.notes && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-zinc-800">
-                  <strong className="block text-[10px] uppercase text-amber-800 mb-0.5">
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-zinc-800">
+                  <strong className="block text-[9px] uppercase text-amber-800 mb-0.5">
                     Observaciones:
                   </strong>
                   {quote.notes}
                 </div>
               )}
 
-              <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                  Datos para Transferencia Bancaria
-                </div>
-                <div>
-                  <strong>{COMPANY_INFO.bank.banco}</strong> · {COMPANY_INFO.bank.tipo} N°{' '}
-                  <strong className="font-mono">{COMPANY_INFO.bank.cuenta}</strong>
-                </div>
-                <div>
-                  Titular: <strong>{COMPANY_INFO.bank.titular}</strong> · RUT:{' '}
-                  {COMPANY_INFO.bank.rut}
-                </div>
-                <div className="break-all sm:break-normal">Comprobantes a: {COMPANY_INFO.bank.email}</div>
+              <div className="bg-zinc-50 p-2.5 rounded-lg border border-zinc-200 text-[10px] leading-relaxed text-zinc-700">
+                <strong className="text-red-600 block uppercase font-bold tracking-wider mb-0.5 text-[9px]">
+                  DATOS BANCARIOS PARA TRANSFERENCIA
+                </strong>
+                <p>
+                  <strong>Razón Social:</strong> {COMPANY_INFO.bank.titular} •{' '}
+                  <strong>RUT:</strong> {COMPANY_INFO.bank.rut}
+                </p>
+                <p>
+                  <strong>Banco:</strong> {COMPANY_INFO.bank.banco} •{' '}
+                  <strong>Cuenta:</strong> {COMPANY_INFO.bank.tipo} N°{' '}
+                  {COMPANY_INFO.bank.cuenta}
+                </p>
+                <p>
+                  <strong>Envío de Comprobante:</strong> {COMPANY_INFO.bank.email}
+                </p>
               </div>
             </div>
 
-            <div className="md:col-span-5 print:col-span-5 bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-2 text-xs order-1 md:order-2 print:order-2">
+            <div className="w-full sm:w-64 print:w-64 space-y-1 text-xs text-zinc-800 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200 shrink-0">
               {Number(quote.installation_fee) > 0 && (
-                <div className="flex justify-between text-zinc-600">
-                  <span>Instalación en Terreno</span>
-                  <span className="font-mono">{formatCLP(quote.installation_fee)}</span>
+                <div className="flex justify-between py-0.5 text-zinc-700">
+                  <span>Instalación en Terreno:</span>
+                  <span className="font-mono font-semibold">
+                    +{formatCLP(quote.installation_fee)}
+                  </span>
                 </div>
               )}
               {Number(quote.freight_fee) > 0 && (
-                <div className="flex justify-between text-zinc-600">
-                  <span>Despacho / Flete</span>
-                  <span className="font-mono">{formatCLP(quote.freight_fee)}</span>
+                <div className="flex justify-between py-0.5 text-zinc-700">
+                  <span>Flete / Traslado:</span>
+                  <span className="font-mono font-semibold">
+                    +{formatCLP(quote.freight_fee)}
+                  </span>
                 </div>
               )}
               {Number(quote.discount_amount) > 0 && (
-                <div className="flex justify-between text-emerald-700 font-semibold">
-                  <span>Descuento Comercial</span>
+                <div className="flex justify-between py-0.5 text-red-600">
+                  <span>Descuento Especial:</span>
                   <span className="font-mono">-{formatCLP(quote.discount_amount)}</span>
                 </div>
               )}
-              <div className="flex justify-between pt-2 border-t border-zinc-200 font-semibold">
-                <span>Subtotal Neto</span>
-                <span className="font-mono">{formatCLP(quote.subtotal)}</span>
+              <div className="flex justify-between py-0.5">
+                <span>Subtotal Neto:</span>
+                <span className="font-mono font-semibold">{formatCLP(quote.subtotal)}</span>
               </div>
-              {Number(quote.tax_rate ?? 19) > 0 && (
-                <div className="flex justify-between text-zinc-600">
-                  <span>IVA ({quote.tax_rate ?? 19}%)</span>
+              {taxRate > 0 && (
+                <div className="flex justify-between py-0.5">
+                  <span>IVA ({taxRate}%):</span>
                   <span className="font-mono">{formatCLP(quote.tax_amount)}</span>
                 </div>
               )}
-              <div className="flex justify-between pt-2 border-t-2 border-zinc-900 text-base font-extrabold text-zinc-950">
-                <span>TOTAL CLP</span>
-                <span className="font-mono">{formatCLP(quote.total)}</span>
+              <div className="flex justify-between items-baseline py-1.5 mt-1 border-t-2 border-red-600 text-sm font-black text-black">
+                <span>TOTAL A PAGAR:</span>
+                <span className="font-mono text-base text-red-600">
+                  {formatCLP(quote.total)}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Terms & Signature */}
-          <div className="pt-4 border-t border-zinc-200 grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 text-[10px] text-zinc-600 print-avoid-break">
+          {/* Términos de Fabricación y Firma Autorizada */}
+          <div className="pt-2 border-t border-zinc-200 grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 text-[10px] text-zinc-600 print-avoid-break">
             <div className="space-y-0.5">
-              <strong className="text-zinc-900 block">Términos y Validez:</strong>
-              <p>• Cotización válida por 15 días corridos desde su fecha de emisión.</p>
-              <p>• Archivos aportados por el cliente deben venir vectorizados (.AI, .PDF o .EPS).</p>
-              <p>• Trabajos garantizados con respaldo directo en Taller Matriz Olivar.</p>
+              <strong className="text-black block font-bold text-[10px]">
+                Términos de Fabricación:
+              </strong>
+              <p>
+                • Plazo de fabricación: {quote.manufacturing_days || '5 a 7 días hábiles'}.
+              </p>
+              <p>
+                • Archivos digitales aportados por cliente vectorizados a curvas (.AI, .PDF o
+                .EPS).
+              </p>
+              <p>
+                • Trabajos garantizados y respaldo técnico directo en taller matriz Olivar.
+              </p>
             </div>
-            <div className="flex flex-col justify-end items-center text-center pt-6">
-              <div className="w-44 border-b border-zinc-900 mb-1" />
-              <span className="font-bold text-zinc-900 uppercase">Firma y Timbre Autorizado</span>
-              <span className="text-zinc-500">{COMPANY_INFO.name}</span>
+            <div className="flex flex-col justify-end items-center text-center pt-4">
+              <div className="w-48 border-b-2 border-zinc-900 mb-1.5" />
+              <span className="font-bold text-black uppercase text-[10px]">
+                FIRMA Y TIMBRE AUTORIZADO
+              </span>
+              <span className="text-[9px] text-zinc-500 font-bold">
+                {COMPANY_INFO.name}
+              </span>
             </div>
           </div>
         </div>
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }

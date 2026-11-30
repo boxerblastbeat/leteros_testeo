@@ -81,6 +81,7 @@
     display: block !important;
   }
 
+  body:has(.print-modal-overlay) > #root,
   body:has(.print-modal-overlay) main,
   body:has(.print-modal-overlay) header {
     display: none !important;
@@ -89,8 +90,11 @@
   .print-modal-overlay {
     position: static !important;
     inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
     background: #ffffff !important;
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     padding: 0 !important;
     margin: 0 !important;
     overflow: visible !important;
@@ -109,7 +113,7 @@
     border: none !important;
     border-radius: 0 !important;
     margin: 0 !important;
-    padding: 12mm 14mm !important;
+    padding: 10mm 12mm !important;
     max-width: 100% !important;
     width: 100% !important;
     background: #ffffff !important;

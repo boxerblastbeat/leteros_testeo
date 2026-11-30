@@ -1,9 +1,23 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, X } from 'lucide-react';
 import { COMPANY_INFO } from '../../data/company';
 import { DELIVERY_LABELS, formatDateCL } from '../../lib/formatters';
 import { computeOtCubicationAndCuts } from '../../lib/cutOptimizer';
 import { useModalClose } from '../../lib/useModalClose';
+
+const getOtPdfFileName = (ot) => {
+  const currentYear = new Date().getFullYear();
+  const rawClient = ot?.client_name || 'Cliente';
+  const cleanClient = rawClient
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9\s-_]/g, '')
+    .trim()
+    .replace(/\s+/g, '_');
+  const otNumber = ot?.ot_number || `OT-${currentYear}-0001`;
+  return `OT_${currentYear}_${otNumber}_${cleanClient || 'Cliente'}`;
+};
 
 export default function WorkOrderPrintModal({ ot, onClose }) {
   const { handleClose, handleBackdropClick } = useModalClose(Boolean(ot), onClose, {
@@ -12,9 +26,18 @@ export default function WorkOrderPrintModal({ ot, onClose }) {
 
   const cub = useMemo(() => (ot ? computeOtCubicationAndCuts(ot.items) : null), [ot]);
 
+  useEffect(() => {
+    if (!ot) return undefined;
+    const prevTitle = document.title;
+    document.title = getOtPdfFileName(ot);
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [ot]);
+
   if (!ot) return null;
 
-  return (
+  return createPortal(
     <div
       onClick={handleBackdropClick}
       className="print-modal-overlay fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm overflow-y-auto p-2.5 sm:p-4"
@@ -252,6 +275,7 @@ export default function WorkOrderPrintModal({ ot, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
