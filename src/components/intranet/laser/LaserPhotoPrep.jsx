@@ -14,8 +14,9 @@ import {
 import { useErp } from '../../../context/ErpContext';
 
 const ALGORITHMS = [
-  { id: 'floyd', label: 'Floyd-Steinberg (Madera / MDF)', desc: 'Mejor degradado fotográfico estándar' },
+  { id: 'floyd', label: 'Floyd-Steinberg (Madera / MDF)', desc: 'Degradado fotográfico con densidad ajustable' },
   { id: 'atkinson', label: 'Atkinson (Acrílico / Pizarra)', desc: 'Mayor contraste y limpieza en luces' },
+  { id: 'halftone', label: 'Halftone / Semitono (Puntos)', desc: 'Grilla de puntos circulares estilo GravoLab' },
   { id: 'threshold', label: 'Blanco / Negro Puro (Logos)', desc: 'Binarización limpia para logos JPG/PNG' },
   { id: 'grayscale', label: 'Escala de Grises (Relieve)', desc: 'Para potencia variable / 3D' },
 ];
@@ -185,11 +186,15 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
   const aspect = srcImg.naturalHeight / Math.max(1, srcImg.naturalWidth);
   const targetHeightMm = targetWidthMm * aspect;
 
-  // Upscale 2x opcional (duplica densidad efectiva dentro del límite seguro del navegador)
+  // Upscale HD + Densidad de puntos (como GravoLab: menor densidad = puntos más separados, evita sobre-quemar)
   const upscaleMult = cfg.upscale2x ? 1.5 : 1;
-  const rawW = Math.round((targetWidthMm / 25.4) * dpi * upscaleMult);
-  const rawH = Math.round((targetHeightMm / 25.4) * dpi * upscaleMult);
-  const maxPx = 2400;
+  const densityScale =
+    cfg.algorithm === 'floyd' || cfg.algorithm === 'atkinson'
+      ? Math.max(0.25, Math.min(1, Number(cfg.density) || 0.7))
+      : 1;
+  const rawW = Math.round((targetWidthMm / 25.4) * dpi * upscaleMult * densityScale);
+  const rawH = Math.round((targetHeightMm / 25.4) * dpi * upscaleMult * densityScale);
+  const maxPx = 2200;
   const scale = Math.min(1, maxPx / Math.max(rawW, rawH));
   const w = Math.max(32, Math.round(rawW * scale));
   const h = Math.max(32, Math.round(rawH * scale));
@@ -316,6 +321,41 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
         }
       }
     }
+  } else if (cfg.algorithm === 'halftone') {
+    // Semitono (Halftone) por grilla de círculos estilo GravoLab
+    const cell = Math.max(4, Math.min(20, parseInt(cfg.halftoneCell, 10) || 8));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#000000';
+    for (let cy = Math.floor(cell / 2); cy < h; cy += cell) {
+      for (let cx = Math.floor(cell / 2); cx < w; cx += cell) {
+        let sum = 0;
+        let cnt = 0;
+        const y0 = Math.max(0, cy - Math.floor(cell / 2));
+        const y1 = Math.min(h, cy + Math.ceil(cell / 2));
+        const x0 = Math.max(0, cx - Math.floor(cell / 2));
+        const x1 = Math.min(w, cx + Math.ceil(cell / 2));
+        for (let yy = y0; yy < y1; yy++) {
+          for (let xx = x0; xx < x1; xx++) {
+            sum += gray[yy * w + xx];
+            cnt++;
+          }
+        }
+        const avg = cnt > 0 ? sum / cnt : 255;
+        const darkness = 1 - avg / 255; // 0 = blanco, 1 = negro
+        const radius = darkness * (cell * 0.56);
+        if (radius > 0.35) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    return {
+      outW: w,
+      outH: h,
+      heightMm: Number(targetHeightMm.toFixed(1)),
+    };
   } else if (cfg.algorithm === 'threshold') {
     const th = Number(cfg.threshold) || 128;
     for (let p = 0; p < gray.length; p++) {
@@ -347,12 +387,15 @@ export default function LaserPhotoPrep() {
   const [sourceUrl, setSourceUrl] = useState('');
   const [fileName, setFileName] = useState('');
   const [showOriginal, setShowOriginal] = useState(false);
+  const [acrylicSim, setAcrylicSim] = useState(false);
   const [meta, setMeta] = useState({ outW: 0, outH: 0, heightMm: 0 });
 
   const [cfg, setCfg] = useState({
     algorithm: 'floyd',
     widthMm: 100,
     dpi: 254,
+    density: 0.7,
+    halftoneCell: 9,
     brightness: 8,
     contrast: 22,
     gamma: 1.15,
@@ -545,6 +588,41 @@ export default function LaserPhotoPrep() {
               </button>
             ))}
           </div>
+          {(cfg.algorithm === 'floyd' || cfg.algorithm === 'atkinson') && (
+            <div className="pt-1">
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Densidad de puntos (evita sobre-quemar)</span>
+                <span className="font-mono font-bold">{Math.round(cfg.density * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.25}
+                max={1}
+                step={0.05}
+                value={cfg.density}
+                onChange={(e) => setCfg((c) => ({ ...c, density: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
+          )}
+
+          {cfg.algorithm === 'halftone' && (
+            <div className="pt-1">
+              <div className="flex justify-between text-[10px] text-slate-600">
+                <span>Tamaño de celda Halftone (px)</span>
+                <span className="font-mono font-bold">{cfg.halftoneCell} px</span>
+              </div>
+              <input
+                type="range"
+                min={4}
+                max={20}
+                step={1}
+                value={cfg.halftoneCell}
+                onChange={(e) => setCfg((c) => ({ ...c, halftoneCell: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
+          )}
         </div>
 
         {/* AJUSTES FINOS */}
@@ -719,15 +797,29 @@ export default function LaserPhotoPrep() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {sourceUrl && (
-              <button
-                type="button"
-                onClick={() => setShowOriginal((v) => !v)}
-                className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition"
-              >
-                {showOriginal ? 'Ver Tramado Láser' : 'Comparar Original'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAcrylicSim((v) => !v)}
+                  className={`px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                    acrylicSim
+                      ? 'bg-slate-900 border-slate-900 text-sky-300'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                  }`}
+                  title="Simula cómo brillarán los puntos grabados sobre acrílico cristal/LED o pizarra oscura"
+                >
+                  {acrylicSim ? 'Vista Acrílico LED ✓' : 'Simular Acrílico LED'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOriginal((v) => !v)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition"
+                >
+                  {showOriginal ? 'Ver Tramado Láser' : 'Comparar Original'}
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -741,13 +833,19 @@ export default function LaserPhotoPrep() {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex items-center justify-center min-h-[440px] bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:16px_16px]">
+        <div
+          className={`border border-slate-200 rounded-2xl p-6 shadow-xs flex items-center justify-center min-h-[440px] transition ${
+            acrylicSim && !showOriginal
+              ? 'bg-zinc-950'
+              : 'bg-white bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:16px_16px]'
+          }`}
+        >
           {!sourceUrl ? (
             <div className="text-center space-y-2 max-w-sm text-xs text-slate-500">
               <ImageIcon className="w-12 h-12 text-slate-300 mx-auto" />
               <div className="font-bold text-slate-700 text-sm">Preparador de Fotos para Grabado Láser</div>
               <p>
-                Convierte fotos de clientes en imágenes 1-bit con remoción de fondo, viñeta suave para acrílico transparente, realce de nitidez, espejado y dithering listo para LightBurn (<em>Pass-Through</em>).
+                Convierte fotos de clientes en imágenes 1-bit con remoción de fondo, viñeta suave para acrílico transparente, Halftone, densidad de puntos, nitidez y espejado listo para LightBurn (<em>Pass-Through</em>).
               </p>
             </div>
           ) : (
@@ -761,10 +859,13 @@ export default function LaserPhotoPrep() {
               />
               <canvas
                 ref={canvasRef}
-                className={`max-w-full max-h-[460px] object-contain rounded-xl border border-slate-300 shadow-sm bg-white ${
-                  showOriginal ? 'hidden' : 'block'
-                }`}
-                style={{ imageRendering: 'pixelated' }}
+                className={`max-w-full max-h-[460px] object-contain rounded-xl border shadow-sm ${
+                  acrylicSim ? 'border-sky-500/40 bg-black' : 'border-slate-300 bg-white'
+                } ${showOriginal ? 'hidden' : 'block'}`}
+                style={{
+                  imageRendering: 'pixelated',
+                  filter: acrylicSim ? 'invert(1) drop-shadow(0 0 8px rgba(56,189,248,0.45))' : 'none',
+                }}
               />
             </div>
           )}
