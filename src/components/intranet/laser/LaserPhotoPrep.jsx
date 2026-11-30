@@ -445,9 +445,13 @@ export default function LaserPhotoPrep() {
   const imgRef = useRef(null);
 
   const [sourceUrl, setSourceUrl] = useState('');
+  const [originalUrl, setOriginalUrl] = useState('');
   const [fileName, setFileName] = useState('');
   const [showOriginal, setShowOriginal] = useState(false);
   const [acrylicSim, setAcrylicSim] = useState(false);
+  const [aiRemoving, setAiRemoving] = useState(false);
+  const [aiStatus, setAiStatus] = useState('');
+  const [aiApplied, setAiApplied] = useState(false);
   const [meta, setMeta] = useState({ outW: 0, outH: 0, heightMm: 0 });
 
   const [cfg, setCfg] = useState({
@@ -492,6 +496,9 @@ export default function LaserPhotoPrep() {
       imgRef.current = img;
       setFileName(file.name.replace(/\.[^.]+$/, ''));
       setSourceUrl(url);
+      setOriginalUrl(url);
+      setAiApplied(false);
+      setAiStatus('');
       setShowOriginal(false);
       showToast(`Foto "${file.name}" lista (${img.naturalWidth}×${img.naturalHeight} px)`);
     };
@@ -500,6 +507,61 @@ export default function LaserPhotoPrep() {
       showToast('No se pudo leer la imagen seleccionada', 'error');
     };
     img.src = url;
+  };
+
+  const handleRemoveBgAI = async () => {
+    if (!originalUrl || aiRemoving) return;
+    setAiRemoving(true);
+    setAiStatus('Cargando motor IA (primera vez ~40 MB, luego queda en caché)...');
+    try {
+      const { removeBackground } = await import('@imgly/background-removal');
+      const resultBlob = await removeBackground(originalUrl, {
+        model: 'isnet_quint8', // versión cuantizada rápida y liviana ideal para navegador
+        progress: (key, current, total) => {
+          if (total > 0) {
+            const pct = Math.min(100, Math.round((current / total) * 100));
+            setAiStatus(
+              String(key).includes('fetch')
+                ? `Descargando modelo IA... ${pct}%`
+                : `Recortando sujeto con IA... ${pct}%`
+            );
+          }
+        },
+      });
+      const cutoutUrl = URL.createObjectURL(resultBlob);
+      const img = new Image();
+      img.onload = () => {
+        imgRef.current = img;
+        setSourceUrl(cutoutUrl);
+        setAiApplied(true);
+        setAiStatus('');
+        setCfg((c) => ({ ...c, removeBg: false }));
+        showToast('¡Fondo removido con IA! El fondo queda 100% limpio para el láser');
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(cutoutUrl);
+        showToast('No se pudo aplicar el recorte IA', 'error');
+      };
+      img.src = cutoutUrl;
+    } catch (err) {
+      console.warn('AI BG removal error:', err);
+      showToast(err?.message || 'Error al ejecutar la IA de remoción de fondo', 'error');
+      setAiStatus('');
+    } finally {
+      setAiRemoving(false);
+    }
+  };
+
+  const handleRestoreOriginalBg = () => {
+    if (!originalUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      imgRef.current = img;
+      setSourceUrl(originalUrl);
+      setAiApplied(false);
+      showToast('Foto original restaurada');
+    };
+    img.src = originalUrl;
   };
 
   const handleDownloadPng = () => {
@@ -577,6 +639,47 @@ export default function LaserPhotoPrep() {
           </div>
 
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            {/* BOTÓN DE REMOCIÓN DE FONDO CON IA (CARGA BAJO DEMANDA) */}
+            <div className="space-y-1.5 pb-2 border-b border-slate-200">
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={!sourceUrl || aiRemoving}
+                  onClick={handleRemoveBgAI}
+                  className="flex-1 px-3 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-45 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 shadow-xs transition"
+                >
+                  <Sparkles className={`w-3.5 h-3.5 ${aiRemoving ? 'animate-spin' : ''}`} />
+                  <span>
+                    {aiRemoving
+                      ? 'Procesando IA...'
+                      : aiApplied
+                        ? 'Re-recortar con IA'
+                        : 'Quitar Fondo con IA (Fotos complejas)'}
+                  </span>
+                </button>
+                {aiApplied && !aiRemoving && (
+                  <button
+                    type="button"
+                    onClick={handleRestoreOriginalBg}
+                    className="px-2.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                    title="Volver a la foto con fondo"
+                  >
+                    Deshacer
+                  </button>
+                )}
+              </div>
+              {aiStatus && (
+                <div className="text-[10px] font-semibold text-violet-700 animate-pulse">
+                  {aiStatus}
+                </div>
+              )}
+              {aiApplied && !aiStatus && (
+                <div className="text-[10px] font-semibold text-emerald-700">
+                  ✓ Sujeto recortado con IA — el fondo transparente no dispara el láser.
+                </div>
+              )}
+            </div>
+
             <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
               <input
                 type="checkbox"

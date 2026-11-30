@@ -1,11 +1,16 @@
 # Cómo llevar el módulo `Estudio Láser & CNC` a `letrerosolivar.com`
 
 Este módulo está **100% encapsulado** en esta única carpeta (`src/components/intranet/laser/`).
-No requiere cambios en Supabase, no requiere nuevas librerías npm (`package.json`) y no afecta la Web Pública.
+No requiere cambios en Supabase y no afecta la Web Pública.
 
 ## Pasos para instalarlo en el repositorio de `letrerosolivar.com` (2 minutos)
 
-1. **Copia la carpeta completa:**
+1. **Instala la librería de remoción de fondo IA (carga bajo demanda):**
+   ```bash
+   npm install @imgly/background-removal
+   ```
+
+2. **Copia la carpeta completa:**
    ```
    src/components/intranet/laser/
    ```
