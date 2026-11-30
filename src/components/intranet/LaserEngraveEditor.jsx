@@ -1,0 +1,824 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Type,
+  Download,
+  Plus,
+  Trash2,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  Upload,
+  Save,
+  Sparkles,
+} from 'lucide-react';
+import { downloadTextFile } from '../../lib/laserGeometry';
+import { useErp } from '../../context/ErpContext';
+
+const ENGRAVE_PRESETS_KEY = 'olivar_laser_engrave_presets_v1';
+
+const GOOGLE_FONTS_URL =
+  'https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Black+Ops+One&family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Dancing+Script:wght@600;700&family=Great+Vibes&family=JetBrains+Mono:wght@600;700&family=Montserrat:wght@600;800&family=Oswald:wght@500;700&family=Pacifico&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@600;800&family=Roboto+Slab:wght@600;700&family=Sacramento&family=Space+Grotesk:wght@600;700&display=swap';
+
+const FONT_LIBRARY = [
+  { name: 'Montserrat', group: 'Corporativas' },
+  { name: 'Plus Jakarta Sans', group: 'Corporativas' },
+  { name: 'Space Grotesk', group: 'Corporativas' },
+  { name: 'Oswald', group: 'Corporativas' },
+  { name: 'Bebas Neue', group: 'Impacto / Carteles' },
+  { name: 'Anton', group: 'Impacto / Carteles' },
+  { name: 'Black Ops One', group: 'Industrial / Stencil' },
+  { name: 'Roboto Slab', group: 'Industrial / Stencil' },
+  { name: 'JetBrains Mono', group: 'Industrial / Stencil' },
+  { name: 'Playfair Display', group: 'Elegantes / Trofeos' },
+  { name: 'Cinzel', group: 'Elegantes / Trofeos' },
+  { name: 'Cormorant Garamond', group: 'Elegantes / Trofeos' },
+  { name: 'Great Vibes', group: 'Caligráficas / Regalos' },
+  { name: 'Dancing Script', group: 'Caligráficas / Regalos' },
+  { name: 'Pacifico', group: 'Caligráficas / Regalos' },
+  { name: 'Sacramento', group: 'Caligráficas / Regalos' },
+];
+
+const BASE_SHAPES = [
+  { id: 'rect', label: 'Placa Rectangular' },
+  { id: 'circle', label: 'Círculo / Medalla' },
+  { id: 'oval', label: 'Óvalo' },
+  { id: 'hexagon', label: 'Hexágono' },
+  { id: 'keychain', label: 'Llavero c/ Argolla' },
+  { id: 'shield', label: 'Escudo / Trofeo' },
+];
+
+const VECTOR_ICONS = [
+  {
+    id: 'none',
+    label: 'Sin ícono',
+    path: '',
+  },
+  {
+    id: 'star',
+    label: 'Estrella',
+    path: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+  },
+  {
+    id: 'crown',
+    label: 'Corona',
+    path: 'M3 18h18v2H3v-2zm0-2L5 7l4.5 4L12 5l2.5 6L19 7l2 9H3z',
+  },
+  {
+    id: 'heart',
+    label: 'Corazón',
+    path: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
+  },
+  {
+    id: 'warning',
+    label: 'Advertencia',
+    path: 'M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2v-4h2v4z',
+  },
+  {
+    id: 'arrow',
+    label: 'Flecha Derecha',
+    path: 'M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4v-2z',
+  },
+  {
+    id: 'trophy',
+    label: 'Copa / Premio',
+    path: 'M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2z',
+  },
+];
+
+const LAYER_MODES = [
+  { id: 'fill', label: 'Grabado Relleno (Negro)', color: '#000000' },
+  { id: 'line', label: 'Marcado Línea (Azul)', color: '#0000FF' },
+  { id: 'cut', label: 'Corte (Rojo)', color: '#FF0000' },
+];
+
+const buildShapeSvg = ({ shape, width, height, cornerRadius, holes, holeDia, holeMargin }) => {
+  const W = Math.max(20, Number(width) || 150);
+  const H = Math.max(20, Number(height) || 80);
+  const R = Math.max(0, Math.min(Math.min(W, H) / 2, Number(cornerRadius) || 0));
+  const hd = Math.max(2, Number(holeDia) || 5);
+  const hm = Math.max(hd, Number(holeMargin) || 10);
+
+  let outline = '';
+  if (shape === 'rect') {
+    outline = `<rect x="0" y="0" width="${W}" height="${H}" rx="${R}" ry="${R}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+  } else if (shape === 'circle') {
+    const r = Math.min(W, H) / 2;
+    outline = `<circle cx="${W / 2}" cy="${H / 2}" r="${r}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+  } else if (shape === 'oval') {
+    outline = `<ellipse cx="${W / 2}" cy="${H / 2}" rx="${W / 2}" ry="${H / 2}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+  } else if (shape === 'hexagon') {
+    const pts = Array.from({ length: 6 }, (_, i) => {
+      const angle = (Math.PI / 3) * i - Math.PI / 6;
+      const x = W / 2 + (W / 2) * Math.cos(angle);
+      const y = H / 2 + (H / 2) * Math.sin(angle);
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    }).join(' ');
+    outline = `<polygon points="${pts}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+  } else if (shape === 'keychain') {
+    outline = `<rect x="0" y="0" width="${W}" height="${H}" rx="${Math.min(W, H) * 0.25}" ry="${Math.min(W, H) * 0.25}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+  } else if (shape === 'shield') {
+    const d = `M ${W * 0.1} 0 L ${W * 0.9} 0 Q ${W} 0 ${W} ${H * 0.12} L ${W} ${H * 0.56} Q ${W} ${H * 0.85} ${W / 2} ${H} Q 0 ${H * 0.85} 0 ${H * 0.56} L 0 ${H * 0.12} Q 0 0 ${W * 0.1} 0 Z`;
+    outline = `<path d="${d}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+  }
+
+  const holeCircles = [];
+  if (shape === 'keychain') {
+    holeCircles.push({ cx: Math.max(8, Math.min(W * 0.16, 12)), cy: H / 2, r: hd / 2 });
+  } else if (holes === '2') {
+    holeCircles.push({ cx: hm, cy: H / 2, r: hd / 2 });
+    holeCircles.push({ cx: W - hm, cy: H / 2, r: hd / 2 });
+  } else if (holes === '4') {
+    holeCircles.push({ cx: hm, cy: hm, r: hd / 2 });
+    holeCircles.push({ cx: W - hm, cy: hm, r: hd / 2 });
+    holeCircles.push({ cx: hm, cy: H - hm, r: hd / 2 });
+    holeCircles.push({ cx: W - hm, cy: H - hm, r: hd / 2 });
+  } else if (holes === '1_top') {
+    holeCircles.push({ cx: W / 2, cy: hm, r: hd / 2 });
+  }
+
+  return { outline, holeCircles, W, H };
+};
+
+export default function LaserEngraveEditor() {
+  const { showToast } = useErp();
+
+  // Cargar Google Fonts bajo demanda solo al abrir este editor
+  useEffect(() => {
+    const linkId = 'olivar-laser-google-fonts';
+    if (!document.getElementById(linkId)) {
+      const link = document.createElement('link');
+      link.id = linkId;
+      link.rel = 'stylesheet';
+      link.href = GOOGLE_FONTS_URL;
+      document.head.appendChild(link);
+    }
+  }, []);
+
+  const [plate, setPlate] = useState({
+    shape: 'rect',
+    width: 180,
+    height: 90,
+    cornerRadius: 8,
+    holes: '4', // '0' | '1_top' | '2' | '4'
+    holeDia: 5,
+    holeMargin: 10,
+    borderStyle: 'single', // 'none' | 'single' | 'double'
+    iconId: 'none',
+    iconSize: 16,
+    iconY: 16,
+  });
+
+  const [texts, setTexts] = useState([
+    {
+      id: 'txt-1',
+      content: 'LETREROS OLIVAR',
+      font: 'Montserrat',
+      size: 14,
+      x: 90,
+      y: 42,
+      mode: 'fill',
+      bold: true,
+      italic: false,
+      letterSpacing: 1,
+    },
+    {
+      id: 'txt-2',
+      content: 'Reconocimiento · Región de O’Higgins',
+      font: 'Playfair Display',
+      size: 7.5,
+      x: 90,
+      y: 62,
+      mode: 'fill',
+      bold: false,
+      italic: true,
+      letterSpacing: 0.4,
+    },
+  ]);
+  const [selectedTextId, setSelectedTextId] = useState('txt-1');
+  const [customSvgOverlay, setCustomSvgOverlay] = useState(null); // { name, inner, vbW, vbH, x, y, size }
+  const [presets, setPresets] = useState(() => {
+    try {
+      const raw = localStorage.getItem(ENGRAVE_PRESETS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [presetName, setPresetName] = useState('');
+
+  const selectedText = texts.find((t) => t.id === selectedTextId) || texts[0] || null;
+  const geom = useMemo(() => buildShapeSvg(plate), [plate]);
+  const iconObj = VECTOR_ICONS.find((i) => i.id === plate.iconId) || VECTOR_ICONS[0];
+
+  const updateSelectedText = (patch) => {
+    if (!selectedText) return;
+    setTexts((prev) => prev.map((t) => (t.id === selectedText.id ? { ...t, ...patch } : t)));
+  };
+
+  const addTextLayer = () => {
+    const id = `txt-${Date.now()}`;
+    const next = {
+      id,
+      content: 'Nuevo Texto',
+      font: 'Montserrat',
+      size: 10,
+      x: Math.round(plate.width / 2),
+      y: Math.round(plate.height / 2),
+      mode: 'fill',
+      bold: false,
+      italic: false,
+      letterSpacing: 0,
+    };
+    setTexts((prev) => [...prev, next]);
+    setSelectedTextId(id);
+  };
+
+  const removeTextLayer = (id) => {
+    setTexts((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      if (selectedTextId === id) setSelectedTextId(next[0]?.id || null);
+      return next;
+    });
+  };
+
+  const handleUploadLogoSvg = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(text, 'image/svg+xml');
+      const svg = doc.querySelector('svg');
+      if (!svg) throw new Error('SVG inválido');
+      const vb = (svg.getAttribute('viewBox') || '0 0 100 100').trim().split(/[\s,]+/).map(Number);
+      setCustomSvgOverlay({
+        name: file.name,
+        inner: svg.innerHTML,
+        vbW: vb[2] || 100,
+        vbH: vb[3] || 100,
+        x: Math.round(plate.width / 2),
+        y: Math.round(plate.height * 0.25),
+        size: Math.round(Math.min(plate.width, plate.height) * 0.35),
+      });
+      showToast(`Logo SVG "${file.name}" montado en la placa`);
+    } catch {
+      showToast('El archivo debe ser un SVG vectorial válido', 'error');
+    }
+  };
+
+  const buildFullSvgString = () => {
+    const { outline, holeCircles, W, H } = geom;
+    const lines = [];
+    lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
+    lines.push(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">`
+    );
+    lines.push(`  <!-- Rojo (#FF0000) = Corte | Negro (#000000) = Grabado Fill | Azul (#0000FF) = Marcado Line -->`);
+    lines.push(`  <g id="corte-exterior">`);
+    lines.push(`    ${outline}`);
+    holeCircles.forEach((h) => {
+      lines.push(
+        `    <circle cx="${h.cx}" cy="${h.cy}" r="${h.r}" fill="none" stroke="#FF0000" stroke-width="0.25" />`
+      );
+    });
+    lines.push(`  </g>`);
+
+    if (plate.shape === 'rect' && plate.borderStyle !== 'none') {
+      const inset = 5;
+      const r1 = Math.max(0, (Number(plate.cornerRadius) || 0) - 2);
+      lines.push(`  <g id="marco-grabado">`);
+      lines.push(
+        `    <rect x="${inset}" y="${inset}" width="${Math.max(5, W - inset * 2)}" height="${Math.max(5, H - inset * 2)}" rx="${r1}" ry="${r1}" fill="none" stroke="#0000FF" stroke-width="0.3" />`
+      );
+      if (plate.borderStyle === 'double') {
+        const inset2 = 8;
+        lines.push(
+          `    <rect x="${inset2}" y="${inset2}" width="${Math.max(5, W - inset2 * 2)}" height="${Math.max(5, H - inset2 * 2)}" rx="${Math.max(0, r1 - 1)}" ry="${Math.max(0, r1 - 1)}" fill="none" stroke="#0000FF" stroke-width="0.25" />`
+        );
+      }
+      lines.push(`  </g>`);
+    }
+
+    if (iconObj.path) {
+      const s = plate.iconSize / 24;
+      const ix = W / 2 - plate.iconSize / 2;
+      const iy = plate.iconY - plate.iconSize / 2;
+      lines.push(
+        `  <g id="icono" transform="translate(${ix.toFixed(2)}, ${iy.toFixed(2)}) scale(${s.toFixed(4)})"><path d="${iconObj.path}" fill="#000000" /></g>`
+      );
+    }
+
+    if (customSvgOverlay) {
+      const scale = customSvgOverlay.size / Math.max(customSvgOverlay.vbW, customSvgOverlay.vbH);
+      const lx = customSvgOverlay.x - (customSvgOverlay.vbW * scale) / 2;
+      const ly = customSvgOverlay.y - (customSvgOverlay.vbH * scale) / 2;
+      lines.push(
+        `  <g id="logo-cliente" transform="translate(${lx.toFixed(2)}, ${ly.toFixed(2)}) scale(${scale.toFixed(4)})">${customSvgOverlay.inner}</g>`
+      );
+    }
+
+    lines.push(`  <g id="textos">`);
+    texts.forEach((t) => {
+      const fill = t.mode === 'fill' ? '#000000' : 'none';
+      const stroke = t.mode === 'line' ? '#0000FF' : t.mode === 'cut' ? '#FF0000' : 'none';
+      const sw = t.mode === 'fill' ? '0' : '0.25';
+      const escaped = String(t.content || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      lines.push(
+        `    <text x="${t.x}" y="${t.y}" font-family="${t.font}, sans-serif" font-size="${t.size}" font-weight="${t.bold ? '700' : '400'}" font-style="${t.italic ? 'italic' : 'normal'}" letter-spacing="${t.letterSpacing}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" text-anchor="middle" dominant-baseline="middle">${escaped}</text>`
+      );
+    });
+    lines.push(`  </g>`);
+    lines.push(`</svg>`);
+    return lines.join('\n');
+  };
+
+  const handleDownloadSvg = () => {
+    const svg = buildFullSvgString();
+    downloadTextFile(
+      svg,
+      `grabado-${plate.shape}-${plate.width}x${plate.height}mm.svg`,
+      'image/svg+xml;charset=utf-8'
+    );
+    showToast('Diseño SVG 1:1 mm descargado con capas por color');
+  };
+
+  const handleSavePreset = (e) => {
+    e.preventDefault();
+    if (!presetName.trim()) return;
+    const entry = {
+      id: `eng-${Date.now()}`,
+      name: presetName.trim(),
+      plate,
+      texts,
+    };
+    const next = [entry, ...presets].slice(0, 30);
+    setPresets(next);
+    setPresetName('');
+    try {
+      localStorage.setItem(ENGRAVE_PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    showToast(`Diseño "${entry.name}" guardado`);
+  };
+
+  const fontGroups = useMemo(() => {
+    const map = {};
+    FONT_LIBRARY.forEach((f) => {
+      if (!map[f.group]) map[f.group] = [];
+      map[f.group].push(f);
+    });
+    return Object.entries(map);
+  }, []);
+
+  return (
+    <div className="grid lg:grid-cols-[360px_1fr] gap-5 items-start">
+      {/* CONTROLES */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4 text-xs">
+        {/* 1. FORMA Y MEDIDAS */}
+        <div className="space-y-2.5">
+          <div className="font-bold text-slate-700">1. Forma Base &amp; Medidas (mm)</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {BASE_SHAPES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setPlate((p) => ({ ...p, shape: s.id }))}
+                className={`px-2.5 py-1.5 rounded-lg font-semibold border text-[11px] transition ${
+                  plate.shape === s.id
+                    ? 'bg-red-50 border-red-300 text-red-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">Ancho (mm)</label>
+              <input
+                type="number"
+                min={20}
+                max={1200}
+                value={plate.width}
+                onChange={(e) => setPlate((p) => ({ ...p, width: Number(e.target.value) || 40 }))}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-mono font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">Alto (mm)</label>
+              <input
+                type="number"
+                min={20}
+                max={1000}
+                value={plate.height}
+                onChange={(e) => setPlate((p) => ({ ...p, height: Number(e.target.value) || 40 }))}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-mono font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">Radio esq.</label>
+              <input
+                type="number"
+                min={0}
+                max={80}
+                value={plate.cornerRadius}
+                onChange={(e) => setPlate((p) => ({ ...p, cornerRadius: Number(e.target.value) || 0 }))}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">Perforaciones</label>
+              <select
+                value={plate.holes}
+                onChange={(e) => setPlate((p) => ({ ...p, holes: e.target.value }))}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="0">Sin hoyos</option>
+                <option value="1_top">1 arriba</option>
+                <option value="2">2 laterales</option>
+                <option value="4">4 esquinas</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">Ø Hoyo (mm)</label>
+              <input
+                type="number"
+                step="0.5"
+                min={2}
+                max={20}
+                value={plate.holeDia}
+                onChange={(e) => setPlate((p) => ({ ...p, holeDia: Number(e.target.value) || 4 }))}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">Marco</label>
+              <select
+                value={plate.borderStyle}
+                onChange={(e) => setPlate((p) => ({ ...p, borderStyle: e.target.value }))}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="none">Sin marco</option>
+                <option value="single">Simple</option>
+                <option value="double">Doble</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. TEXTOS Y TIPOGRAFÍAS */}
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-slate-700 flex items-center gap-1.5">
+              <Type className="w-3.5 h-3.5 text-red-600" />
+              <span>2. Capas de Texto ({texts.length})</span>
+            </span>
+            <button
+              type="button"
+              onClick={addTextLayer}
+              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Texto</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {texts.map((t, idx) => (
+              <div
+                key={t.id}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold ${
+                  selectedText?.id === t.id
+                    ? 'bg-red-50 border-red-300 text-red-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                <button type="button" onClick={() => setSelectedTextId(t.id)} className="max-w-[110px] truncate">
+                  {t.content || `Texto ${idx + 1}`}
+                </button>
+                {texts.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeTextLayer(t.id)}
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {selectedText && (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <input
+                type="text"
+                value={selectedText.content}
+                onChange={(e) => updateSelectedText({ content: e.target.value })}
+                placeholder="Escribe el texto..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+              />
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                  Tipografía (16 fuentes vectoriales)
+                </label>
+                <select
+                  value={selectedText.font}
+                  onChange={(e) => updateSelectedText({ font: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                  style={{ fontFamily: selectedText.font }}
+                >
+                  {fontGroups.map(([group, fonts]) => (
+                    <optgroup key={group} label={group}>
+                      {fonts.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[10px] text-slate-500 mb-0.5">Tamaño (mm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={3}
+                    max={120}
+                    value={selectedText.size}
+                    onChange={(e) => updateSelectedText({ size: Number(e.target.value) || 8 })}
+                    className="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 mb-0.5">Pos X (mm)</label>
+                  <input
+                    type="number"
+                    value={selectedText.x}
+                    onChange={(e) => updateSelectedText({ x: Number(e.target.value) || 0 })}
+                    className="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 mb-0.5">Pos Y (mm)</label>
+                  <input
+                    type="number"
+                    value={selectedText.y}
+                    onChange={(e) => updateSelectedText({ y: Number(e.target.value) || 0 })}
+                    className="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => updateSelectedText({ bold: !selectedText.bold })}
+                  className={`px-2 py-1 rounded-lg border font-bold ${
+                    selectedText.bold ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSelectedText({ italic: !selectedText.italic })}
+                  className={`px-2 py-1 rounded-lg border italic ${
+                    selectedText.italic ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  I
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSelectedText({ x: Math.round(plate.width / 2) })}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center gap-1"
+                  title="Centrar horizontalmente"
+                >
+                  <AlignCenterHorizontal className="w-3.5 h-3.5" />
+                  <span>Centrar X</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSelectedText({ y: Math.round(plate.height / 2) })}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center gap-1"
+                  title="Centrar verticalmente"
+                >
+                  <AlignCenterVertical className="w-3.5 h-3.5" />
+                  <span>Centrar Y</span>
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Modo de Capa Láser</label>
+                <select
+                  value={selectedText.mode}
+                  onChange={(e) => updateSelectedText({ mode: e.target.value })}
+                  className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                >
+                  {LAYER_MODES.map((lm) => (
+                    <option key={lm.id} value={lm.id}>
+                      {lm.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 3. ÍCONO VECTORIAL O LOGO SVG DEL CLIENTE */}
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+          <div className="font-bold text-slate-700 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-red-600" />
+            <span>3. Ícono Vectorial o Logo SVG</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={plate.iconId}
+              onChange={(e) => setPlate((p) => ({ ...p, iconId: e.target.value }))}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+            >
+              {VECTOR_ICONS.map((ic) => (
+                <option key={ic.id} value={ic.id}>
+                  {ic.label}
+                </option>
+              ))}
+            </select>
+            <label className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              <span>Montar Logo SVG</span>
+              <input type="file" accept=".svg,image/svg+xml" onChange={handleUploadLogoSvg} className="hidden" />
+            </label>
+          </div>
+          {plate.iconId !== 'none' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] text-slate-500">Tamaño ícono (mm)</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={80}
+                  value={plate.iconSize}
+                  onChange={(e) => setPlate((p) => ({ ...p, iconSize: Number(e.target.value) || 14 }))}
+                  className="w-full px-2 py-1 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-500">Pos Y ícono (mm)</label>
+                <input
+                  type="number"
+                  value={plate.iconY}
+                  onChange={(e) => setPlate((p) => ({ ...p, iconY: Number(e.target.value) || 15 }))}
+                  className="w-full px-2 py-1 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+            </div>
+          )}
+          {customSvgOverlay && (
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-slate-700 truncate">{customSvgOverlay.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setCustomSvgOverlay(null)}
+                  className="text-red-600 font-semibold"
+                >
+                  Quitar
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <input
+                  type="number"
+                  value={customSvgOverlay.size}
+                  onChange={(e) =>
+                    setCustomSvgOverlay((o) => ({ ...o, size: Number(e.target.value) || 20 }))
+                  }
+                  placeholder="Tam"
+                  className="px-2 py-1 rounded border border-slate-300 font-mono"
+                />
+                <input
+                  type="number"
+                  value={customSvgOverlay.x}
+                  onChange={(e) => setCustomSvgOverlay((o) => ({ ...o, x: Number(e.target.value) || 0 }))}
+                  placeholder="X"
+                  className="px-2 py-1 rounded border border-slate-300 font-mono"
+                />
+                <input
+                  type="number"
+                  value={customSvgOverlay.y}
+                  onChange={(e) => setCustomSvgOverlay((o) => ({ ...o, y: Number(e.target.value) || 0 }))}
+                  placeholder="Y"
+                  className="px-2 py-1 rounded border border-slate-300 font-mono"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* GUARDAR PRESET */}
+        <form onSubmit={handleSavePreset} className="pt-3 border-t border-slate-100 space-y-2">
+          <div className="font-bold text-slate-700 flex items-center gap-1.5">
+            <Save className="w-3.5 h-3.5 text-red-600" />
+            <span>Guardar Diseño Base</span>
+          </div>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Ej: Placa Acrílico 20×10"
+              className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300"
+            />
+            <button type="submit" className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">
+              Guardar
+            </button>
+          </div>
+          {presets.length > 0 && (
+            <div className="space-y-1 max-h-28 overflow-y-auto">
+              {presets.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlate(p.plate);
+                      setTexts(p.texts);
+                      setSelectedTextId(p.texts[0]?.id || null);
+                      showToast(`Diseño "${p.name}" cargado`);
+                    }}
+                    className="font-semibold text-slate-800 hover:text-red-600 truncate"
+                  >
+                    {p.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = presets.filter((x) => x.id !== p.id);
+                      setPresets(next);
+                      localStorage.setItem(ENGRAVE_PRESETS_KEY, JSON.stringify(next));
+                    }}
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </form>
+      </div>
+
+      {/* LIENZO DE VISTA PREVIA 1:1 MM */}
+      <div className="space-y-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono font-bold text-slate-800">
+              {plate.width} × {plate.height} mm
+            </span>
+            <span className="text-[11px] text-slate-500">
+              <strong className="text-red-600">Rojo:</strong> Corte ·{' '}
+              <strong className="text-slate-900">Negro:</strong> Grabado ·{' '}
+              <strong className="text-blue-600">Azul:</strong> Marcado
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadSvg}
+            className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Exportar SVG (1:1 mm)</span>
+          </button>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex items-center justify-center min-h-[420px] bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:16px_16px]">
+          <div
+            className="w-full max-w-[680px]"
+            dangerouslySetInnerHTML={{
+              __html: buildFullSvgString().replace(
+                `<svg xmlns="http://www.w3.org/2000/svg" width="${geom.W}mm" height="${geom.H}mm"`,
+                `<svg xmlns="http://www.w3.org/2000/svg" class="w-full h-auto max-h-[400px] drop-shadow-sm bg-white/90 rounded-lg"`
+              ),
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

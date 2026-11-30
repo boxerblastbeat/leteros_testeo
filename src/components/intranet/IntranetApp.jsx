@@ -17,6 +17,7 @@ import {
   KeyRound,
   ShieldCheck,
   Image as ImageIcon,
+  Sparkles,
 } from 'lucide-react';
 import { useErp } from '../../context/ErpContext';
 import { COMPANY_INFO } from '../../data/company';
@@ -33,6 +34,7 @@ const TAB_LOADERS = {
   bitacora: () => import('./ActivityLogPanel'),
   administracion: () => import('./AdminReportsPanel'),
   optimizador: () => import('./CutOptimizer2D'),
+  laser: () => import('./LaserCncStudio'),
 };
 
 const MODAL_LOADERS = [
@@ -52,6 +54,7 @@ const QuoteEditorModal = lazy(MODAL_LOADERS[1]);
 const QuotePrintModal = lazy(MODAL_LOADERS[2]);
 const WeeklyScheduleModal = lazy(MODAL_LOADERS[0]);
 const CutOptimizer2D = lazy(TAB_LOADERS.optimizador);
+const LaserCncStudio = lazy(TAB_LOADERS.laser);
 
 function PanelFallback({ label = 'Cargando módulo...' }) {
   return (
@@ -68,9 +71,9 @@ const ROLE_META = {
 };
 
 const ROLE_ALLOWED_TABS = {
-  admin: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'optimizador', 'clientes', 'tarifario', 'portafolio', 'administracion', 'bitacora'],
-  ventas: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'clientes', 'tarifario', 'portafolio'],
-  taller: ['taller', 'calendario', 'optimizador'],
+  admin: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'optimizador', 'laser', 'clientes', 'tarifario', 'portafolio', 'administracion', 'bitacora'],
+  ventas: ['cotizaciones', 'solicitudes', 'taller', 'calendario', 'laser', 'clientes', 'tarifario', 'portafolio'],
+  taller: ['taller', 'calendario', 'optimizador', 'laser'],
 };
 
 const resolveUserRole = (session) => {
@@ -172,6 +175,7 @@ export default function IntranetApp({ onGoPublic }) {
     { id: 'taller', label: 'Taller & OTs', icon: Wrench, badge: activeOtsCount },
     { id: 'calendario', label: 'Agenda & Despachos', icon: Calendar },
     { id: 'optimizador', label: 'Cortes 2D', icon: Scissors },
+    { id: 'laser', label: 'Láser & CNC', icon: Sparkles },
     { id: 'clientes', label: 'Clientes', icon: Users },
     { id: 'tarifario', label: 'Tarifario', icon: Package },
     { id: 'portafolio', label: 'Portafolio Web', icon: ImageIcon },
@@ -332,6 +336,11 @@ export default function IntranetApp({ onGoPublic }) {
         {activeTab === 'optimizador' && (
           <Suspense fallback={<PanelFallback label="Cargando Optimizador 2D..." />}>
             <CutOptimizer2D initialPayload={optimizerPayload} />
+          </Suspense>
+        )}
+        {activeTab === 'laser' && (
+          <Suspense fallback={<PanelFallback label="Cargando Estudio Láser & CNC..." />}>
+            <LaserCncStudio />
           </Suspense>
         )}
         {activeTab === 'clientes' && (
