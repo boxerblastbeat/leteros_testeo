@@ -9,6 +9,9 @@ import {
   Upload,
   Save,
   Sparkles,
+  ChevronDown,
+  Search,
+  Check,
 } from 'lucide-react';
 import { downloadTextFile, processSvgForLaser } from './laserGeometry';
 import { useErp } from '../../../context/ErpContext';
@@ -212,6 +215,8 @@ export default function LaserEngraveEditor() {
   const [selectedTextId, setSelectedTextId] = useState('txt-1');
   const [customSvgOverlay, setCustomSvgOverlay] = useState(null);
   const [customFonts, setCustomFonts] = useState([]); // [{ name }]
+  const [fontMenuOpen, setFontMenuOpen] = useState(false);
+  const [fontSearch, setFontSearch] = useState('');
 
   const handleUploadCustomFont = async (e) => {
     const file = e.target.files?.[0];
@@ -582,7 +587,7 @@ export default function LaserEngraveEditor() {
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
               />
 
-              <div>
+              <div className="relative">
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[10px] font-bold text-slate-500">
                     Tipografía ({FONT_LIBRARY.length + customFonts.length} fuentes)
@@ -598,31 +603,128 @@ export default function LaserEngraveEditor() {
                     />
                   </label>
                 </div>
-                <select
-                  value={selectedText.font}
-                  onChange={(e) => updateSelectedText({ font: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
-                  style={{ fontFamily: selectedText.font }}
+
+                {/* Botón selector con vista previa real de la fuente */}
+                <button
+                  type="button"
+                  onClick={() => setFontMenuOpen((o) => !o)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white hover:border-red-400 flex items-center justify-between gap-2 text-left transition"
                 >
-                  {customFonts.length > 0 && (
-                    <optgroup label="Mis Fuentes Subidas">
-                      {customFonts.map((f) => (
-                        <option key={f.name} value={f.name}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {fontGroups.map(([group, fonts]) => (
-                    <optgroup key={group} label={group}>
-                      {fonts.map((f) => (
-                        <option key={f.name} value={f.name}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  <span
+                    className="text-sm text-slate-900 truncate"
+                    style={{ fontFamily: `"${selectedText.font}", sans-serif` }}
+                  >
+                    {selectedText.font}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 shrink-0 transition ${fontMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {/* Desplegable visual con preview real de cada tipografía */}
+                {fontMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setFontMenuOpen(false)}
+                    />
+                    <div className="absolute left-0 right-0 mt-1.5 z-40 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden">
+                      <div className="p-2 border-b border-slate-100 bg-slate-50 relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={fontSearch}
+                          onChange={(e) => setFontSearch(e.target.value)}
+                          placeholder="Buscar tipografía..."
+                          className="w-full pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-red-500"
+                        />
+                      </div>
+                      <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                        {customFonts.length > 0 && (
+                          <div className="p-1.5">
+                            <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-red-600">
+                              Mis Fuentes Subidas
+                            </div>
+                            {customFonts
+                              .filter((f) => f.name.toLowerCase().includes(fontSearch.trim().toLowerCase()))
+                              .map((f) => {
+                                const isSel = selectedText.font === f.name;
+                                return (
+                                  <button
+                                    key={f.name}
+                                    type="button"
+                                    onClick={() => {
+                                      updateSelectedText({ font: f.name });
+                                      setFontMenuOpen(false);
+                                    }}
+                                    className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition ${
+                                      isSel ? 'bg-red-50 text-red-900' : 'hover:bg-slate-100 text-slate-900'
+                                    }`}
+                                  >
+                                    <span
+                                      className="text-base leading-tight truncate"
+                                      style={{ fontFamily: `"${f.name}", sans-serif` }}
+                                    >
+                                      {f.name}
+                                    </span>
+                                    {isSel && <Check className="w-3.5 h-3.5 text-red-600 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        )}
+
+                        {fontGroups.map(([group, fonts]) => {
+                          const q = fontSearch.trim().toLowerCase();
+                          const matched = q
+                            ? fonts.filter(
+                                (f) =>
+                                  f.name.toLowerCase().includes(q) || group.toLowerCase().includes(q)
+                              )
+                            : fonts;
+                          if (matched.length === 0) return null;
+                          return (
+                            <div key={group} className="p-1.5">
+                              <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                {group}
+                              </div>
+                              {matched.map((f) => {
+                                const isSel = selectedText.font === f.name;
+                                return (
+                                  <button
+                                    key={f.name}
+                                    type="button"
+                                    onClick={() => {
+                                      updateSelectedText({ font: f.name });
+                                      setFontMenuOpen(false);
+                                    }}
+                                    className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition ${
+                                      isSel ? 'bg-red-50 text-red-900' : 'hover:bg-slate-100 text-slate-900'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div
+                                        className="text-base leading-tight truncate"
+                                        style={{ fontFamily: `"${f.name}", sans-serif` }}
+                                      >
+                                        {selectedText.content?.trim() || f.name}
+                                      </div>
+                                      <div className="text-[10px] text-slate-400 font-sans mt-0.5">
+                                        {f.name}
+                                      </div>
+                                    </div>
+                                    {isSel && <Check className="w-3.5 h-3.5 text-red-600 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-2">
