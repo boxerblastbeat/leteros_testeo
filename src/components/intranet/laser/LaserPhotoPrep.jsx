@@ -11,6 +11,7 @@ import {
   Wand2,
   ZoomIn,
   Crop,
+  Undo2,
 } from 'lucide-react';
 import { useErp } from '../../../context/ErpContext';
 
@@ -458,6 +459,29 @@ function canvasTo1BitBmpBlob(canvas, dpi = 254) {
   return new Blob([buf], { type: 'image/bmp' });
 }
 
+const INITIAL_PHOTO_CFG = {
+  algorithm: 'floyd',
+  widthMm: 100,
+  dpi: 254,
+  density: 0.7,
+  halftoneCell: 9,
+  brightness: 8,
+  contrast: 22,
+  gamma: 1.15,
+  sharpen: 30,
+  threshold: 128,
+  invert: false,
+  mirror: false,
+  removeBg: false,
+  bgTolerance: 38,
+  vignette: 0,
+  upscale2x: false,
+  cropLeft: 0,
+  cropRight: 0,
+  cropTop: 0,
+  cropBottom: 0,
+};
+
 export default function LaserPhotoPrep() {
   const { showToast } = useErp();
   const canvasRef = useRef(null);
@@ -465,6 +489,7 @@ export default function LaserPhotoPrep() {
 
   const [sourceUrl, setSourceUrl] = useState('');
   const [originalUrl, setOriginalUrl] = useState('');
+  const [aiCutoutUrl, setAiCutoutUrl] = useState('');
   const [fileName, setFileName] = useState('');
   const [showOriginal, setShowOriginal] = useState(false);
   const [acrylicSim, setAcrylicSim] = useState(false);
@@ -473,28 +498,64 @@ export default function LaserPhotoPrep() {
   const [aiApplied, setAiApplied] = useState(false);
   const [meta, setMeta] = useState({ outW: 0, outH: 0, heightMm: 0 });
 
-  const [cfg, setCfg] = useState({
-    algorithm: 'floyd',
-    widthMm: 100,
-    dpi: 254,
-    density: 0.7,
-    halftoneCell: 9,
-    brightness: 8,
-    contrast: 22,
-    gamma: 1.15,
-    sharpen: 30,
-    threshold: 128,
-    invert: false,
-    mirror: false,
-    removeBg: false,
-    bgTolerance: 38,
-    vignette: 0,
-    upscale2x: false,
-    cropLeft: 0,
-    cropRight: 0,
-    cropTop: 0,
-    cropBottom: 0,
-  });
+  const [cfg, setCfgState] = useState(INITIAL_PHOTO_CFG);
+  const [history, setHistory] = useState([]);
+  const lastSnapTimeRef = useRef(0);
+
+  // Wrapper de setCfg que guarda historial paso a paso (agrupa arrastres rápidos de slider en 450ms)
+  const setCfg = useCallback(
+    (updater, { skipHistory = false } = {}) => {
+      setCfgState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (!skipHistory && sourceUrl) {
+          const now = Date.now();
+          const shouldPush = now - lastSnapTimeRef.current > 450;
+          lastSnapTimeRef.current = now;
+          if (shouldPush) {
+            setHistory((h) => [...h.slice(-24), { cfg: prev, aiApplied }]);
+          }
+        }
+        return next;
+      });
+    },
+    [sourceUrl, aiApplied]
+  );
+
+  const loadImageUrlIntoRef = useCallback((url, onDone) => {
+    if (!url) return;
+    const img = new Image();
+    img.onload = () => {
+      imgRef.current = img;
+      setSourceUrl(url);
+      onDone?.();
+    };
+    img.src = url;
+  }, []);
+
+  const handleUndoStep = () => {
+    if (history.length === 0) return;
+    const prevSnap = history[history.length - 1];
+    setHistory((h) => h.slice(0, -1));
+    setCfgState(prevSnap.cfg);
+    if (prevSnap.aiApplied !== aiApplied) {
+      const targetUrl = prevSnap.aiApplied && aiCutoutUrl ? aiCutoutUrl : originalUrl;
+      setAiApplied(prevSnap.aiApplied);
+      loadImageUrlIntoRef(targetUrl);
+    }
+    showToast('Paso anterior restaurado', 'info');
+  };
+
+  const handleResetToStart = () => {
+    if (!originalUrl) return;
+    setHistory([]);
+    setCfgState(INITIAL_PHOTO_CFG);
+    setAiApplied(false);
+    setAcrylicSim(false);
+    setShowOriginal(false);
+    loadImageUrlIntoRef(originalUrl, () => {
+      showToast('Proceso reiniciado a la foto original');
+    });
+  };
 
   const renderCanvas = useCallback(() => {
     if (!imgRef.current || !canvasRef.current) return;
@@ -520,10 +581,12 @@ export default function LaserPhotoPrep() {
       setFileName(file.name.replace(/\.[^.]+$/, ''));
       setSourceUrl(url);
       setOriginalUrl(url);
+      setAiCutoutUrl('');
+      setHistory([]);
       setAiApplied(false);
       setAiStatus('');
       setShowOriginal(false);
-      setCfg((c) => ({ ...c, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 }));
+      setCfgState((c) => ({ ...c, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 }));
       showToast(`Foto "${file.name}" lista (${img.naturalWidth}×${img.naturalHeight} px)`);
     };
     img.onerror = () => {
@@ -555,11 +618,13 @@ export default function LaserPhotoPrep() {
       const cutoutUrl = URL.createObjectURL(resultBlob);
       const img = new Image();
       img.onload = () => {
+        setHistory((h) => [...h.slice(-24), { cfg, aiApplied }]);
         imgRef.current = img;
+        setAiCutoutUrl(cutoutUrl);
         setSourceUrl(cutoutUrl);
         setAiApplied(true);
         setAiStatus('');
-        setCfg((c) => ({ ...c, removeBg: false }));
+        setCfgState((c) => ({ ...c, removeBg: false }));
         showToast('¡Fondo removido con IA! El fondo queda 100% limpio para el láser');
       };
       img.onerror = () => {
@@ -1153,6 +1218,25 @@ export default function LaserPhotoPrep() {
           <div className="flex flex-wrap items-center gap-2">
             {sourceUrl && (
               <>
+                <button
+                  type="button"
+                  disabled={history.length === 0}
+                  onClick={handleUndoStep}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
+                  title="Deshacer el último ajuste paso a paso"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Deshacer{history.length > 0 ? ` (${history.length})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetToStart}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-xs font-semibold text-slate-600 hover:text-red-700 inline-flex items-center gap-1.5 transition"
+                  title="Volver a la foto original y reiniciar todos los parámetros"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Volver al inicio</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setAcrylicSim((v) => !v)}
