@@ -665,10 +665,9 @@ export default function LaserPhotoPrep() {
       }
     }
 
-    const sampledRows = Math.ceil(ch / step);
-    const sampledCols = Math.ceil(cw / step);
-    const minColDots = Math.max(2, Math.round(sampledRows * 0.01));
-    const minRowDots = Math.max(2, Math.round(sampledCols * 0.01));
+    // Preservar detalles finos (bigotes, pestañas, puntas): basta 1 punto real + 4% de margen de respiro
+    const minColDots = 1;
+    const minRowDots = 1;
 
     let minX = 0;
     while (minX < cw && colHits[minX] < minColDots) minX += step;
@@ -686,7 +685,7 @@ export default function LaserPhotoPrep() {
     }
 
     // Convertir el recorte detectado en el canvas visible a porcentajes de la imagen original
-    const pad = 2;
+    const pad = 4;
     const visLeftPct = Math.max(0, (minX / cw) * 100 - pad);
     const visRightPct = Math.max(0, ((cw - 1 - maxX) / cw) * 100 - pad);
     const visTopPct = Math.max(0, (minY / ch) * 100 - pad);
