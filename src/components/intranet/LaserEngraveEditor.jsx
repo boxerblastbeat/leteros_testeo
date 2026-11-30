@@ -16,25 +16,41 @@ import { useErp } from '../../context/ErpContext';
 const ENGRAVE_PRESETS_KEY = 'olivar_laser_engrave_presets_v1';
 
 const GOOGLE_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Black+Ops+One&family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Dancing+Script:wght@600;700&family=Great+Vibes&family=JetBrains+Mono:wght@600;700&family=Montserrat:wght@600;800&family=Oswald:wght@500;700&family=Pacifico&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@600;800&family=Roboto+Slab:wght@600;700&family=Sacramento&family=Space+Grotesk:wght@600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Alex+Brush&family=Anton&family=Barlow+Condensed:wght@600;700&family=Bebas+Neue&family=Black+Ops+One&family=Bodoni+Moda:ital,wght@0,600;1,600&family=Caveat:wght@600;700&family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Courier+Prime:wght@700&family=Dancing+Script:wght@600;700&family=Great+Vibes&family=Inter:wght@600;800&family=JetBrains+Mono:wght@600;700&family=Libre+Baskerville:ital,wght@0,700;1,400&family=Lobster&family=Montserrat:wght@600;800&family=Orbitron:wght@600;800&family=Oswald:wght@500;700&family=Pacifico&family=Parisienne&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@600;800&family=Poppins:wght@600;800&family=Raleway:wght@600;800&family=Righteous&family=Roboto+Slab:wght@600;700&family=Sacramento&family=Satisfy&family=Space+Grotesk:wght@600;700&family=Teko:wght@600;700&display=swap';
 
 const FONT_LIBRARY = [
-  { name: 'Montserrat', group: 'Corporativas' },
-  { name: 'Plus Jakarta Sans', group: 'Corporativas' },
-  { name: 'Space Grotesk', group: 'Corporativas' },
-  { name: 'Oswald', group: 'Corporativas' },
+  { name: 'Montserrat', group: 'Corporativas Sans' },
+  { name: 'Poppins', group: 'Corporativas Sans' },
+  { name: 'Raleway', group: 'Corporativas Sans' },
+  { name: 'Inter', group: 'Corporativas Sans' },
+  { name: 'Plus Jakarta Sans', group: 'Corporativas Sans' },
+  { name: 'Space Grotesk', group: 'Corporativas Sans' },
+  { name: 'Oswald', group: 'Impacto / Carteles' },
   { name: 'Bebas Neue', group: 'Impacto / Carteles' },
   { name: 'Anton', group: 'Impacto / Carteles' },
+  { name: 'Barlow Condensed', group: 'Impacto / Carteles' },
+  { name: 'Teko', group: 'Impacto / Carteles' },
+  { name: 'Righteous', group: 'Impacto / Carteles' },
   { name: 'Black Ops One', group: 'Industrial / Stencil' },
+  { name: 'Orbitron', group: 'Industrial / Stencil' },
   { name: 'Roboto Slab', group: 'Industrial / Stencil' },
   { name: 'JetBrains Mono', group: 'Industrial / Stencil' },
+  { name: 'Courier Prime', group: 'Industrial / Stencil' },
   { name: 'Playfair Display', group: 'Elegantes / Trofeos' },
   { name: 'Cinzel', group: 'Elegantes / Trofeos' },
   { name: 'Cormorant Garamond', group: 'Elegantes / Trofeos' },
+  { name: 'Bodoni Moda', group: 'Elegantes / Trofeos' },
+  { name: 'Libre Baskerville', group: 'Elegantes / Trofeos' },
+  { name: 'Abril Fatface', group: 'Elegantes / Trofeos' },
   { name: 'Great Vibes', group: 'Caligráficas / Regalos' },
+  { name: 'Alex Brush', group: 'Caligráficas / Regalos' },
+  { name: 'Parisienne', group: 'Caligráficas / Regalos' },
   { name: 'Dancing Script', group: 'Caligráficas / Regalos' },
   { name: 'Pacifico', group: 'Caligráficas / Regalos' },
+  { name: 'Lobster', group: 'Caligráficas / Regalos' },
+  { name: 'Satisfy', group: 'Caligráficas / Regalos' },
   { name: 'Sacramento', group: 'Caligráficas / Regalos' },
+  { name: 'Caveat', group: 'Caligráficas / Regalos' },
 ];
 
 const BASE_SHAPES = [
@@ -194,7 +210,26 @@ export default function LaserEngraveEditor() {
     },
   ]);
   const [selectedTextId, setSelectedTextId] = useState('txt-1');
-  const [customSvgOverlay, setCustomSvgOverlay] = useState(null); // { name, inner, vbW, vbH, x, y, size }
+  const [customSvgOverlay, setCustomSvgOverlay] = useState(null);
+  const [customFonts, setCustomFonts] = useState([]); // [{ name }]
+
+  const handleUploadCustomFont = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const cleanName = file.name.replace(/\.(ttf|otf|woff2?|TTF|OTF|WOFF2?)$/, '').replace(/[^a-zA-Z0-9 _-]/g, '').trim() || `Fuente_${Date.now()}`;
+      const buf = await file.arrayBuffer();
+      const face = new FontFace(cleanName, buf);
+      await face.load();
+      document.fonts.add(face);
+      setCustomFonts((prev) => (prev.some((f) => f.name === cleanName) ? prev : [{ name: cleanName }, ...prev]));
+      updateSelectedText({ font: cleanName });
+      showToast(`Tipografía "${cleanName}" cargada y aplicada`);
+    } catch {
+      showToast('No se pudo cargar la fuente (usa .ttf, .otf, .woff o .woff2)', 'error');
+    }
+  };
   const [presets, setPresets] = useState(() => {
     try {
       const raw = localStorage.getItem(ENGRAVE_PRESETS_KEY);
@@ -548,15 +583,36 @@ export default function LaserEngraveEditor() {
               />
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Tipografía (16 fuentes vectoriales)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-bold text-slate-500">
+                    Tipografía ({FONT_LIBRARY.length + customFonts.length} fuentes)
+                  </label>
+                  <label className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer inline-flex items-center gap-1">
+                    <Upload className="w-3 h-3" />
+                    <span>Subir .TTF / .OTF</span>
+                    <input
+                      type="file"
+                      accept=".ttf,.otf,.woff,.woff2"
+                      onChange={handleUploadCustomFont}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
                 <select
                   value={selectedText.font}
                   onChange={(e) => updateSelectedText({ font: e.target.value })}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
                   style={{ fontFamily: selectedText.font }}
                 >
+                  {customFonts.length > 0 && (
+                    <optgroup label="Mis Fuentes Subidas">
+                      {customFonts.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                   {fontGroups.map(([group, fonts]) => (
                     <optgroup key={group} label={group}>
                       {fonts.map((f) => (
