@@ -253,6 +253,77 @@ export function generateBoxPanels({
       { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' },
       [{ type: 'circle', cx: (W + T * 0.4) / 2, cy: Math.min(22, D * 0.22), r: 8 }]
     );
+  } else if (model === 'fitted_lid') {
+    // Caja con tapa exterior calzada (tipo caja de regalo/estuche)
+    const lidH = Math.max(20, Math.round(H * 0.32));
+    const clearance = 0.6;
+    const LW = fmt(W + T * 2 + clearance);
+    const LD = fmt(D + T * 2 + clearance);
+    // Cuerpo inferior (5 caras abiertas)
+    pushPanel('bottom', 'Base Cuerpo', W, D, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('front', 'Frente Cuerpo', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('back', 'Trasera Cuerpo', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('left', 'Lat. Izq. Cuerpo', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' });
+    pushPanel('right', 'Lat. Der. Cuerpo', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' });
+    // Tapa exterior (5 caras invertidas que calzan por fuera)
+    pushPanel('lid_top', 'Tapa Superior', LW, LD, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('lid_front', 'Frente Tapa', LW, lidH, { top: 'slots', right: 'tabs', bottom: 'flat', left: 'tabs' });
+    pushPanel('lid_back', 'Trasera Tapa', LW, lidH, { top: 'slots', right: 'tabs', bottom: 'flat', left: 'tabs' });
+    pushPanel('lid_left', 'Lat. Izq. Tapa', LD, lidH, { top: 'slots', right: 'slots', bottom: 'flat', left: 'slots' });
+    pushPanel('lid_right', 'Lat. Der. Tapa', LD, lidH, { top: 'slots', right: 'slots', bottom: 'flat', left: 'slots' });
+  } else if (model === 'crate') {
+    // Caja / Cajón con asas laterales caladas (ideal madera/MDF/CNC)
+    const handleW = Math.max(36, Math.min(D * 0.55, 90));
+    const handleH = Math.max(14, Math.min(H * 0.22, 24));
+    const handleCutout = [
+      {
+        type: 'rect',
+        x: (D - handleW) / 2,
+        y: Math.max(12, H * 0.16),
+        w: handleW,
+        h: handleH,
+      },
+    ];
+    pushPanel('bottom', 'Base', W, D, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('front', 'Frente', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('back', 'Trasera', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('left', 'Lat. Izq. (c/ Asa)', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' }, handleCutout);
+    pushPanel('right', 'Lat. Der. (c/ Asa)', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' }, handleCutout);
+  } else if (model === 'hopper') {
+    // Exhibidor de mostrador con frente rebajado (para tarjetas, folletos, sobres)
+    const frontH = Math.max(22, Math.round(H * 0.45));
+    pushPanel('bottom', 'Base', W, D, { top: 'tabs', right: 'tabs', bottom: 'tabs', left: 'tabs' });
+    pushPanel('front', 'Frente Bajo', W, frontH, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('back', 'Respaldo Alto', W, H, { top: 'flat', right: 'tabs', bottom: 'slots', left: 'tabs' });
+    pushPanel('left', 'Lateral Izq.', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' });
+    pushPanel('right', 'Lateral Der.', D, H, { top: 'flat', right: 'slots', bottom: 'slots', left: 'slots' });
+  } else if (model === 'display_stand') {
+    // Porta-Menú / Porta-QR / Exhibidor de Escritorio con base encastrada
+    const slotW = fmt(Math.max(1, T - K));
+    const tabLen = Math.max(20, Math.round(W * 0.35));
+    const baseCutouts = [
+      {
+        type: 'rect',
+        x: (W - tabLen) / 2,
+        y: (D - slotW) / 2,
+        w: tabLen,
+        h: slotW,
+      },
+    ];
+    pushPanel('base', 'Base con Ranura', W, D, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, baseCutouts);
+    pushPanel('panel', 'Panel Exhibidor', W, H, { top: 'flat', right: 'flat', bottom: 'tabs', left: 'flat' });
+  } else if (model === 'easel') {
+    // Atril / Soporte de 2 piezas encastrables para placas, trofeos o celulares
+    const legW = Math.max(24, Math.round(D * 0.65));
+    const slotW = fmt(Math.max(1, T - K));
+    const legCutout = [{ type: 'rect', x: legW * 0.45, y: H * 0.55, w: slotW, h: H * 0.45 }];
+    const crossCutouts = [
+      { type: 'rect', x: W * 0.22 - slotW / 2, y: 0, w: slotW, h: Math.max(16, H * 0.22) },
+      { type: 'rect', x: W * 0.78 - slotW / 2, y: 0, w: slotW, h: Math.max(16, H * 0.22) },
+    ];
+    pushPanel('leg_left', 'Pata Izquierda', legW, H, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, legCutout);
+    pushPanel('leg_right', 'Pata Derecha', legW, H, { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, legCutout);
+    pushPanel('crossbar', 'Travesaño Soporte', W, Math.max(30, Math.round(H * 0.42)), { top: 'flat', right: 'flat', bottom: 'flat', left: 'flat' }, crossCutouts);
   }
 
   // Empaquetado 2D en filas con separación de 5 mm
@@ -462,16 +533,112 @@ export function parseSvgDimensions(svgText) {
 }
 
 /**
+ * Convierte el contenido interno de un SVG a un modo de trazado láser/CNC:
+ * - 'original': mantiene colores originales
+ * - 'fill_black': grabado relleno negro (#000000)
+ * - 'trace_blue': solo contorno/trazado azul (#0000FF), sin relleno
+ * - 'cut_red': solo contorno/corte rojo (#FF0000), sin relleno
+ * Además puede eliminar rectángulos de fondo (ej. cajas blancas/grises que cubren todo el lienzo).
+ */
+export function processSvgForLaser(
+  svgText,
+  { traceMode = 'original', stripBgRect = true, strokeWidth = 0.6 } = {}
+) {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svgText, 'image/svg+xml');
+    const svg = doc.querySelector('svg');
+    if (!svg) return { svg: svgText, inner: svgText, vbW: 100, vbH: 100 };
+
+    const dims = parseSvgDimensions(svgText);
+    const vbAttr = svg.getAttribute('viewBox');
+    let vbW = dims.widthMm;
+    let vbH = dims.heightMm;
+    if (vbAttr) {
+      const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+      if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+        vbW = parts[2];
+        vbH = parts[3];
+      }
+    }
+
+    // Quitar rectángulos de fondo que cubren >= 85% del lienzo (típico de logos exportados de Canva/Illustrator)
+    if (stripBgRect) {
+      const rects = Array.from(svg.querySelectorAll('rect'));
+      rects.forEach((r) => {
+        const wAttr = String(r.getAttribute('width') || '');
+        const hAttr = String(r.getAttribute('height') || '');
+        const rw = wAttr.endsWith('%') ? (parseFloat(wAttr) / 100) * vbW : parseFloat(wAttr) || 0;
+        const rh = hAttr.endsWith('%') ? (parseFloat(hAttr) / 100) * vbH : parseFloat(hAttr) || 0;
+        if (rw >= vbW * 0.85 && rh >= vbH * 0.85) {
+          r.remove();
+        }
+      });
+    }
+
+    if (traceMode !== 'original') {
+      const shapes = svg.querySelectorAll('path, circle, rect, ellipse, polygon, polyline, line, text');
+      const adaptiveStroke = Number(Math.max(strokeWidth, Math.max(vbW, vbH) * 0.004).toFixed(3));
+      shapes.forEach((el) => {
+        el.removeAttribute('style');
+        if (traceMode === 'fill_black') {
+          const tag = el.tagName.toLowerCase();
+          if (tag === 'line' || tag === 'polyline') {
+            el.setAttribute('fill', 'none');
+            el.setAttribute('stroke', '#000000');
+            el.setAttribute('stroke-width', String(adaptiveStroke));
+          } else {
+            el.setAttribute('fill', '#000000');
+            el.setAttribute('stroke', 'none');
+          }
+        } else if (traceMode === 'trace_blue') {
+          el.setAttribute('fill', 'none');
+          el.setAttribute('stroke', '#0000FF');
+          el.setAttribute('stroke-width', String(adaptiveStroke));
+        } else if (traceMode === 'cut_red') {
+          el.setAttribute('fill', 'none');
+          el.setAttribute('stroke', '#FF0000');
+          el.setAttribute('stroke-width', String(adaptiveStroke));
+        }
+      });
+    }
+
+    const serializer = new XMLSerializer();
+    return {
+      svg: serializer.serializeToString(svg),
+      inner: svg.innerHTML,
+      vbW,
+      vbH,
+    };
+  } catch {
+    return { svg: svgText, inner: svgText, vbW: 100, vbH: 100 };
+  }
+}
+
+/**
  * Escala un SVG a un ancho/alto objetivo en mm y opcionalmente ajusta ranuras <rect> de un espesor origen a uno nuevo.
  */
 export function transformUploadedSvg(
   svgText,
-  { targetWidthMm, targetHeightMm, adjustSlots = false, fromThicknessMm = 3, toThicknessMm = 5 } = {}
+  {
+    targetWidthMm,
+    targetHeightMm,
+    adjustSlots = false,
+    fromThicknessMm = 3,
+    toThicknessMm = 5,
+    traceMode = 'original',
+    stripBgRect = false,
+  } = {}
 ) {
+  const pre =
+    traceMode !== 'original' || stripBgRect
+      ? processSvgForLaser(svgText, { traceMode, stripBgRect }).svg
+      : svgText;
+
   const parser = new DOMParser();
-  const doc = parser.parseFromString(svgText, 'image/svg+xml');
+  const doc = parser.parseFromString(pre, 'image/svg+xml');
   const svg = doc.querySelector('svg');
-  if (!svg) return { svg: svgText, slotsAdjusted: 0 };
+  if (!svg) return { svg: pre, slotsAdjusted: 0 };
 
   const orig = parseSvgDimensions(svgText);
   if (!svg.getAttribute('viewBox')) {

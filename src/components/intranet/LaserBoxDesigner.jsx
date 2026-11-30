@@ -23,9 +23,14 @@ const PRESETS_STORAGE_KEY = 'olivar_laser_box_presets_v1';
 const BOX_MODELS = [
   { id: 'closed', label: 'Caja Cerrada', desc: '6 caras con encastres completos' },
   { id: 'open', label: 'Caja Abierta / Bandeja', desc: '5 caras, borde superior liso' },
+  { id: 'fitted_lid', label: 'Tapa Exterior Calzada', desc: 'Estilo caja de regalo / estuche (10 piezas)' },
   { id: 'sliding', label: 'Tapa Deslizante', desc: 'Frente rebajado + tapa con tirador' },
   { id: 'urn', label: 'Urna con Ranura', desc: 'Caja cerrada con ranura superior' },
   { id: 'organizer', label: 'Organizador c/ Divisores', desc: 'Caja abierta + tabiques cruzados' },
+  { id: 'crate', label: 'Cajón con Asas Laterales', desc: 'Ideal madera / MDF / CNC con agarres' },
+  { id: 'hopper', label: 'Exhibidor Frente Bajo', desc: 'Para tarjetas, folletos y mostrador' },
+  { id: 'display_stand', label: 'Porta-Menú / QR Vertical', desc: 'Panel vertical encastrado en base' },
+  { id: 'easel', label: 'Atril / Soporte de Placas', desc: 'Soporte 3 piezas para placas o trofeos' },
 ];
 
 const MATERIAL_STYLES = [

@@ -42,6 +42,8 @@ export default function LaserTemplatesLibrary() {
   const [adjustSlots, setAdjustSlots] = useState(false);
   const [fromThickness, setFromThickness] = useState(3);
   const [toThickness, setToThickness] = useState(5);
+  const [traceMode, setTraceMode] = useState('original');
+  const [stripBgRect, setStripBgRect] = useState(true);
 
   const selectTemplate = (tpl) => {
     setSelectedId(tpl.id);
@@ -124,6 +126,8 @@ export default function LaserTemplatesLibrary() {
       adjustSlots,
       fromThicknessMm: fromThickness,
       toThicknessMm: toThickness,
+      traceMode,
+      stripBgRect,
     });
     downloadTextFile(
       svg,
@@ -133,9 +137,21 @@ export default function LaserTemplatesLibrary() {
     showToast(
       adjustSlots
         ? `SVG exportado (${slotsAdjusted} ranuras ajustadas de ${fromThickness}mm → ${toThickness}mm)`
-        : `SVG escalado a ${targetW} × ${targetH} mm descargado`
+        : `SVG (${targetW} × ${targetH} mm) descargado`
     );
   };
+
+  const livePreviewSvg = selected
+    ? transformUploadedSvg(selected.svg, {
+        targetWidthMm: targetW,
+        targetHeightMm: targetH,
+        adjustSlots,
+        fromThicknessMm: fromThickness,
+        toThicknessMm: toThickness,
+        traceMode,
+        stripBgRect,
+      }).svg
+    : '';
 
   return (
     <div className="grid lg:grid-cols-[340px_1fr] gap-5 items-start">
@@ -326,12 +342,38 @@ export default function LaserTemplatesLibrary() {
                   </div>
                 </div>
               </div>
+
+              {/* Conversión de trazado láser */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-700">Trazado Láser:</span>
+                  <select
+                    value={traceMode}
+                    onChange={(e) => setTraceMode(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                  >
+                    <option value="original">Colores Originales</option>
+                    <option value="cut_red">Solo Corte / Contorno (Rojo)</option>
+                    <option value="trace_blue">Solo Marcado / Línea (Azul)</option>
+                    <option value="fill_black">Grabado Relleno (Negro)</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={stripBgRect}
+                    onChange={(e) => setStripBgRect(e.target.checked)}
+                    className="rounded border-slate-300 text-red-600"
+                  />
+                  <span>Quitar recuadro de fondo</span>
+                </label>
+              </div>
             </div>
 
-            {/* VISTA PREVIA VECTORIAL */}
+            {/* VISTA PREVIA VECTORIAL EN VIVO */}
             <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex items-center justify-center min-h-[360px] bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:16px_16px]">
               <img
-                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(selected.svg)}`}
+                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(livePreviewSvg)}`}
                 alt={selected.name}
                 className="max-w-full max-h-[400px] object-contain bg-white/95 p-3 rounded-xl border border-slate-200 shadow-2xs"
               />

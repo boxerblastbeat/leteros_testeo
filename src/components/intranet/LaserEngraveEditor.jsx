@@ -10,7 +10,7 @@ import {
   Save,
   Sparkles,
 } from 'lucide-react';
-import { downloadTextFile } from '../../lib/laserGeometry';
+import { downloadTextFile, processSvgForLaser } from '../../lib/laserGeometry';
 import { useErp } from '../../context/ErpContext';
 
 const ENGRAVE_PRESETS_KEY = 'olivar_laser_engrave_presets_v1';
@@ -246,24 +246,42 @@ export default function LaserEngraveEditor() {
     if (!file) return;
     try {
       const text = await file.text();
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(text, 'image/svg+xml');
-      const svg = doc.querySelector('svg');
-      if (!svg) throw new Error('SVG inválido');
-      const vb = (svg.getAttribute('viewBox') || '0 0 100 100').trim().split(/[\s,]+/).map(Number);
+      if (!text.includes('<svg')) throw new Error('SVG inválido');
+      const processed = processSvgForLaser(text, { traceMode: 'fill_black', stripBgRect: true });
       setCustomSvgOverlay({
         name: file.name,
-        inner: svg.innerHTML,
-        vbW: vb[2] || 100,
-        vbH: vb[3] || 100,
+        rawSvg: text,
+        traceMode: 'fill_black',
+        stripBgRect: true,
+        rotate: 0,
+        inner: processed.inner,
+        vbW: processed.vbW,
+        vbH: processed.vbH,
         x: Math.round(plate.width / 2),
         y: Math.round(plate.height * 0.25),
         size: Math.round(Math.min(plate.width, plate.height) * 0.35),
       });
-      showToast(`Logo SVG "${file.name}" montado en la placa`);
+      showToast(`Logo SVG "${file.name}" montado y convertido a trazado láser`);
     } catch {
       showToast('El archivo debe ser un SVG vectorial válido', 'error');
     }
+  };
+
+  const updateLogoOverlay = (patch) => {
+    setCustomSvgOverlay((prev) => {
+      if (!prev) return null;
+      const next = { ...prev, ...patch };
+      if (patch.traceMode !== undefined || patch.stripBgRect !== undefined) {
+        const processed = processSvgForLaser(next.rawSvg, {
+          traceMode: next.traceMode,
+          stripBgRect: next.stripBgRect,
+        });
+        next.inner = processed.inner;
+        next.vbW = processed.vbW;
+        next.vbH = processed.vbH;
+      }
+      return next;
+    });
   };
 
   const buildFullSvgString = () => {
@@ -310,10 +328,11 @@ export default function LaserEngraveEditor() {
 
     if (customSvgOverlay) {
       const scale = customSvgOverlay.size / Math.max(customSvgOverlay.vbW, customSvgOverlay.vbH);
-      const lx = customSvgOverlay.x - (customSvgOverlay.vbW * scale) / 2;
-      const ly = customSvgOverlay.y - (customSvgOverlay.vbH * scale) / 2;
+      const rot = Number(customSvgOverlay.rotate) || 0;
+      const halfW = (customSvgOverlay.vbW * scale) / 2;
+      const halfH = (customSvgOverlay.vbH * scale) / 2;
       lines.push(
-        `  <g id="logo-cliente" transform="translate(${lx.toFixed(2)}, ${ly.toFixed(2)}) scale(${scale.toFixed(4)})">${customSvgOverlay.inner}</g>`
+        `  <g id="logo-cliente" transform="translate(${customSvgOverlay.x}, ${customSvgOverlay.y}) rotate(${rot}) translate(${(-halfW).toFixed(2)}, ${(-halfH).toFixed(2)}) scale(${scale.toFixed(4)})">${customSvgOverlay.inner}</g>`
       );
     }
 
@@ -700,30 +719,68 @@ export default function LaserEngraveEditor() {
                   Quitar
                 </button>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                  Modo de trazado láser del SVG
+                </label>
+                <select
+                  value={customSvgOverlay.traceMode || 'fill_black'}
+                  onChange={(e) => updateLogoOverlay({ traceMode: e.target.value })}
+                  className="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px]"
+                >
+                  <option value="fill_black">Grabado Relleno (Negro)</option>
+                  <option value="trace_blue">Solo Trazado / Contorno (Azul)</option>
+                  <option value="cut_red">Solo Corte / Calado (Rojo)</option>
+                  <option value="original">Colores Originales</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer">
                 <input
-                  type="number"
-                  value={customSvgOverlay.size}
-                  onChange={(e) =>
-                    setCustomSvgOverlay((o) => ({ ...o, size: Number(e.target.value) || 20 }))
-                  }
-                  placeholder="Tam"
-                  className="px-2 py-1 rounded border border-slate-300 font-mono"
+                  type="checkbox"
+                  checked={customSvgOverlay.stripBgRect !== false}
+                  onChange={(e) => updateLogoOverlay({ stripBgRect: e.target.checked })}
+                  className="rounded border-slate-300 text-red-600"
                 />
-                <input
-                  type="number"
-                  value={customSvgOverlay.x}
-                  onChange={(e) => setCustomSvgOverlay((o) => ({ ...o, x: Number(e.target.value) || 0 }))}
-                  placeholder="X"
-                  className="px-2 py-1 rounded border border-slate-300 font-mono"
-                />
-                <input
-                  type="number"
-                  value={customSvgOverlay.y}
-                  onChange={(e) => setCustomSvgOverlay((o) => ({ ...o, y: Number(e.target.value) || 0 }))}
-                  placeholder="Y"
-                  className="px-2 py-1 rounded border border-slate-300 font-mono"
-                />
+                <span>Quitar recuadro de fondo automáticamente</span>
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                <div>
+                  <label className="block text-[9px] text-slate-400">Tam</label>
+                  <input
+                    type="number"
+                    value={customSvgOverlay.size}
+                    onChange={(e) => updateLogoOverlay({ size: Number(e.target.value) || 20 })}
+                    className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] text-slate-400">X</label>
+                  <input
+                    type="number"
+                    value={customSvgOverlay.x}
+                    onChange={(e) => updateLogoOverlay({ x: Number(e.target.value) || 0 })}
+                    className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] text-slate-400">Y</label>
+                  <input
+                    type="number"
+                    value={customSvgOverlay.y}
+                    onChange={(e) => updateLogoOverlay({ y: Number(e.target.value) || 0 })}
+                    className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] text-slate-400">Rot°</label>
+                  <input
+                    type="number"
+                    step="15"
+                    value={customSvgOverlay.rotate || 0}
+                    onChange={(e) => updateLogoOverlay({ rotate: Number(e.target.value) || 0 })}
+                    className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white font-mono"
+                  />
+                </div>
               </div>
             </div>
           )}
