@@ -10,6 +10,7 @@ import {
   FlipHorizontal2,
   Wand2,
   ZoomIn,
+  Crop,
 } from 'lucide-react';
 import { useErp } from '../../../context/ErpContext';
 
@@ -183,7 +184,19 @@ function sharpenGrayscale(gray, w, h, amountPct) {
 function applyLaserProcessing(srcImg, canvas, cfg) {
   const dpi = Number(cfg.dpi) || 254;
   const targetWidthMm = Math.max(15, Number(cfg.widthMm) || 100);
-  const aspect = srcImg.naturalHeight / Math.max(1, srcImg.naturalWidth);
+
+  // Recorte por porcentajes (0..45% por cada lado) aplicado sobre la imagen fuente
+  const cL = Math.max(0, Math.min(45, Number(cfg.cropLeft) || 0)) / 100;
+  const cR = Math.max(0, Math.min(45, Number(cfg.cropRight) || 0)) / 100;
+  const cT = Math.max(0, Math.min(45, Number(cfg.cropTop) || 0)) / 100;
+  const cB = Math.max(0, Math.min(45, Number(cfg.cropBottom) || 0)) / 100;
+
+  const sx = Math.round(srcImg.naturalWidth * cL);
+  const sy = Math.round(srcImg.naturalHeight * cT);
+  const sw = Math.max(16, Math.round(srcImg.naturalWidth * Math.max(0.1, 1 - cL - cR)));
+  const sh = Math.max(16, Math.round(srcImg.naturalHeight * Math.max(0.1, 1 - cT - cB)));
+
+  const aspect = sh / Math.max(1, sw);
   const targetHeightMm = targetWidthMm * aspect;
 
   // Upscale HD + Densidad de puntos (como GravoLab: menor densidad = puntos más separados, evita sobre-quemar)
@@ -211,7 +224,7 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(srcImg, 0, 0, w, h);
+  ctx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, w, h);
   ctx.restore();
 
   const imgData = ctx.getImageData(0, 0, w, h);
@@ -473,6 +486,10 @@ export default function LaserPhotoPrep() {
     bgTolerance: 38,
     vignette: 0,
     upscale2x: false,
+    cropLeft: 0,
+    cropRight: 0,
+    cropTop: 0,
+    cropBottom: 0,
   });
 
   const renderCanvas = useCallback(() => {
@@ -502,6 +519,7 @@ export default function LaserPhotoPrep() {
       setAiApplied(false);
       setAiStatus('');
       setShowOriginal(false);
+      setCfg((c) => ({ ...c, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 }));
       showToast(`Foto "${file.name}" lista (${img.naturalWidth}×${img.naturalHeight} px)`);
     };
     img.onerror = () => {
@@ -552,6 +570,58 @@ export default function LaserPhotoPrep() {
     } finally {
       setAiRemoving(false);
     }
+  };
+
+  const handleAutoCrop = () => {
+    const img = imgRef.current;
+    if (!img) return;
+    // Analizar en resolución ligera (máx 400px) para encontrar el recuadro exacto del sujeto
+    const maxS = 400;
+    const sc = Math.min(1, maxS / Math.max(img.naturalWidth, img.naturalHeight));
+    const tw = Math.max(16, Math.round(img.naturalWidth * sc));
+    const th = Math.max(16, Math.round(img.naturalHeight * sc));
+    const tmp = document.createElement('canvas');
+    tmp.width = tw;
+    tmp.height = th;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.drawImage(img, 0, 0, tw, th);
+    const { data } = tctx.getImageData(0, 0, tw, th);
+
+    let minX = tw;
+    let maxX = 0;
+    let minY = th;
+    let maxY = 0;
+    let found = false;
+
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        const i = (y * tw + x) * 4;
+        const alpha = data[i + 3];
+        const isWhite = data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245;
+        if (alpha >= 60 && !isWhite) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          found = true;
+        }
+      }
+    }
+
+    if (!found || maxX <= minX || maxY <= minY) {
+      showToast('No se detectaron márgenes vacíos para recortar', 'info');
+      return;
+    }
+
+    // Dejar 2% de respiro alrededor del sujeto
+    const pad = 2;
+    const cropLeft = Math.max(0, Math.min(45, Math.round((minX / tw) * 100) - pad));
+    const cropRight = Math.max(0, Math.min(45, Math.round(((tw - 1 - maxX) / tw) * 100) - pad));
+    const cropTop = Math.max(0, Math.min(45, Math.round((minY / th) * 100) - pad));
+    const cropBottom = Math.max(0, Math.min(45, Math.round(((th - 1 - maxY) / th) * 100) - pad));
+
+    setCfg((c) => ({ ...c, cropLeft, cropRight, cropTop, cropBottom }));
+    showToast('Márgenes vacíos recortados automáticamente alrededor del sujeto');
   };
 
   const handleRestoreOriginalBg = () => {
@@ -744,6 +814,92 @@ export default function LaserPhotoPrep() {
                 <FlipHorizontal2 className="w-3.5 h-3.5 text-slate-500" />
                 <span>Espejar</span>
               </label>
+            </div>
+          </div>
+        </div>
+
+        {/* RECORTE (AUTO-CROP + MANUAL) */}
+        <div className="pt-3 border-t border-slate-100 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-slate-700 flex items-center gap-1.5">
+              <Crop className="w-3.5 h-3.5 text-red-600" />
+              <span>Recortar Imagen (Quitar Sobrantes)</span>
+            </span>
+            {(cfg.cropLeft > 0 || cfg.cropRight > 0 || cfg.cropTop > 0 || cfg.cropBottom > 0) && (
+              <button
+                type="button"
+                onClick={() => setCfg((c) => ({ ...c, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 }))}
+                className="text-[10px] font-semibold text-slate-500 hover:text-red-600"
+              >
+                Restaurar
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={!sourceUrl}
+            onClick={handleAutoCrop}
+            className="w-full px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition"
+          >
+            <Crop className="w-3.5 h-3.5" />
+            <span>Auto-Recortar Sujeto (quitar espacios vacíos)</span>
+          </button>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>Izquierda</span>
+                <span className="font-mono font-bold">{cfg.cropLeft}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={45}
+                value={cfg.cropLeft}
+                onChange={(e) => setCfg((c) => ({ ...c, cropLeft: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>Derecha</span>
+                <span className="font-mono font-bold">{cfg.cropRight}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={45}
+                value={cfg.cropRight}
+                onChange={(e) => setCfg((c) => ({ ...c, cropRight: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>Arriba</span>
+                <span className="font-mono font-bold">{cfg.cropTop}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={45}
+                value={cfg.cropTop}
+                onChange={(e) => setCfg((c) => ({ ...c, cropTop: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>Abajo</span>
+                <span className="font-mono font-bold">{cfg.cropBottom}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={45}
+                value={cfg.cropBottom}
+                onChange={(e) => setCfg((c) => ({ ...c, cropBottom: Number(e.target.value) }))}
+                className="w-full accent-red-600"
+              />
             </div>
           </div>
         </div>
