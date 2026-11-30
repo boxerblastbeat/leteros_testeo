@@ -10,8 +10,8 @@ import {
   Save,
   Sparkles,
 } from 'lucide-react';
-import { downloadTextFile, processSvgForLaser } from '../../lib/laserGeometry';
-import { useErp } from '../../context/ErpContext';
+import { downloadTextFile, processSvgForLaser } from './laserGeometry';
+import { useErp } from '../../../context/ErpContext';
 
 const ENGRAVE_PRESETS_KEY = 'olivar_laser_engrave_presets_v1';
 

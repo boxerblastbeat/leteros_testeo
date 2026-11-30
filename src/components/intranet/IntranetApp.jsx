@@ -34,7 +34,7 @@ const TAB_LOADERS = {
   bitacora: () => import('./ActivityLogPanel'),
   administracion: () => import('./AdminReportsPanel'),
   optimizador: () => import('./CutOptimizer2D'),
-  laser: () => import('./LaserCncStudio'),
+  laser: () => import('./laser/LaserCncStudio'),
 };
 
 const MODAL_LOADERS = [

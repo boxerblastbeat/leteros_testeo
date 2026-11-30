@@ -13,8 +13,8 @@ import {
   parseSvgDimensions,
   transformUploadedSvg,
   downloadTextFile,
-} from '../../lib/laserGeometry';
-import { useErp } from '../../context/ErpContext';
+} from './laserGeometry';
+import { useErp } from '../../../context/ErpContext';
 
 const TEMPLATES_STORAGE_KEY = 'olivar_laser_svg_templates_v1';
 const TEMPLATE_CATS = ['Cajas', 'Trofeos / Placas', 'Exhibidores', 'Llaveros', 'Señalética', 'Otros'];

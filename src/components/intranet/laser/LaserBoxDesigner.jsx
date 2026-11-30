@@ -17,8 +17,8 @@ import {
   exportPanelsToSvg,
   exportPanelsToDxf,
   downloadTextFile,
-} from '../../lib/laserGeometry';
-import { useErp } from '../../context/ErpContext';
+} from './laserGeometry';
+import { useErp } from '../../../context/ErpContext';
 
 const PRESETS_STORAGE_KEY = 'olivar_laser_box_presets_v1';
 

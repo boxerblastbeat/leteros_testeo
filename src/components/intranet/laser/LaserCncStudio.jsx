@@ -1,26 +1,33 @@
 import React, { useState } from 'react';
-import { Box, Type, FolderOpen, Sparkles } from 'lucide-react';
+import { Box, Type, Image as ImageIcon, FolderOpen, Sparkles } from 'lucide-react';
 import LaserBoxDesigner from './LaserBoxDesigner';
 import LaserEngraveEditor from './LaserEngraveEditor';
+import LaserPhotoPrep from './LaserPhotoPrep';
 import LaserTemplatesLibrary from './LaserTemplatesLibrary';
 
 const SUB_TABS = [
   {
     id: 'cajas',
     label: 'Cajas & Encastres (2D + 3D)',
-    desc: 'Generador paramétrico SVG/DXF con kerf',
+    desc: '16 modelos + Boxes.py en SVG/DXF',
     icon: Box,
   },
   {
     id: 'grabados',
     label: 'Editor de Grabados & Placas',
-    desc: 'Fuentes, formas, perforaciones y capas láser',
+    desc: '32 fuentes + .TTF, formas y trazado SVG',
     icon: Type,
+  },
+  {
+    id: 'fotos',
+    label: 'Fotos a Láser (Dithering)',
+    desc: 'JPG/PNG a 1-bit Floyd-Steinberg / Atkinson',
+    icon: ImageIcon,
   },
   {
     id: 'plantillas',
     label: 'Biblioteca de Plantillas SVG',
-    desc: 'Sube, escala en mm y ajusta ranuras de espesor',
+    desc: 'Escala en mm, trazado y ajuste de ranuras',
     icon: FolderOpen,
   },
 ];
@@ -36,10 +43,10 @@ export default function LaserCncStudio() {
           <div>
             <h2 className="font-heading text-lg font-bold text-slate-900 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-red-600" />
-              <span>Estudio Láser &amp; Router CNC (Beta Taller)</span>
+              <span>Estudio Láser &amp; Router CNC</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Herramienta interna 100% local (0 consumo de servidor) para generar encastres, placas grabadas y escalar plantillas en milímetros reales.
+              Módulo autocontenido 100% local (0 consumo de Supabase) para encastres, placas grabadas, fotos dithering y plantillas en milímetros reales.
             </p>
           </div>
           <span className="text-[11px] font-mono font-semibold px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600">
@@ -47,7 +54,7 @@ export default function LaserCncStudio() {
           </span>
         </div>
 
-        <div className="grid sm:grid-cols-3 gap-2">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
           {SUB_TABS.map((t) => {
             const Icon = t.icon;
             const active = subTab === t.id;
@@ -76,6 +83,7 @@ export default function LaserCncStudio() {
       {/* CONTENIDO DE LA SUB-PESTAÑA */}
       {subTab === 'cajas' && <LaserBoxDesigner />}
       {subTab === 'grabados' && <LaserEngraveEditor />}
+      {subTab === 'fotos' && <LaserPhotoPrep />}
       {subTab === 'plantillas' && <LaserTemplatesLibrary />}
     </div>
   );
