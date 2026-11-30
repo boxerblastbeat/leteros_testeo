@@ -642,16 +642,67 @@ export function processSvgForLaser(
       }
     }
 
-    // Quitar rectángulos de fondo que cubren >= 85% del lienzo (típico de logos exportados de Canva/Illustrator)
+    // Quitar recuadros de fondo (ya sean <rect>, <path> o <polygon>) que cubran >= 85% del lienzo o sean fondo blanco/gris claro
     if (stripBgRect) {
+      const isLightBgFill = (el) => {
+        const raw = (el.getAttribute('fill') || el.style?.fill || '').trim().toLowerCase();
+        if (!raw || raw === 'none') return false;
+        if (raw === 'white' || raw === '#fff' || raw === '#ffffff') return true;
+        const hex6 = raw.match(/^#([0-9a-f]{6})$/);
+        if (hex6) {
+          const r = parseInt(hex6[1].slice(0, 2), 16);
+          const g = parseInt(hex6[1].slice(2, 4), 16);
+          const b = parseInt(hex6[1].slice(4, 6), 16);
+          return r >= 230 && g >= 230 && b >= 230;
+        }
+        const rgb = raw.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);
+        if (rgb) {
+          return Number(rgb[1]) >= 230 && Number(rgb[2]) >= 230 && Number(rgb[3]) >= 230;
+        }
+        return false;
+      };
+
       const rects = Array.from(svg.querySelectorAll('rect'));
       rects.forEach((r) => {
         const wAttr = String(r.getAttribute('width') || '');
         const hAttr = String(r.getAttribute('height') || '');
         const rw = wAttr.endsWith('%') ? (parseFloat(wAttr) / 100) * vbW : parseFloat(wAttr) || 0;
         const rh = hAttr.endsWith('%') ? (parseFloat(hAttr) / 100) * vbH : parseFloat(hAttr) || 0;
-        if (rw >= vbW * 0.85 && rh >= vbH * 0.85) {
+        if ((rw >= vbW * 0.8 && rh >= vbH * 0.8) || isLightBgFill(r)) {
           r.remove();
+        }
+      });
+
+      const pathsAndPolys = Array.from(svg.querySelectorAll('path, polygon'));
+      pathsAndPolys.forEach((el) => {
+        const rawStr = el.getAttribute('d') || el.getAttribute('points') || '';
+        const nums = (rawStr.match(/-?\d*\.?\d+/g) || []).map(Number).filter(Number.isFinite);
+        let spansCanvas = false;
+        if (nums.length >= 4 && nums.length <= 14) {
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (let i = 0; i + 1 < nums.length; i += 2) {
+            if (nums[i] < minX) minX = nums[i];
+            if (nums[i] > maxX) maxX = nums[i];
+            if (nums[i + 1] < minY) minY = nums[i + 1];
+            if (nums[i + 1] > maxY) maxY = nums[i + 1];
+          }
+          const spanW = maxX - minX;
+          const spanH = maxY - minY;
+          if (spanW >= vbW * 0.85 && spanH >= vbH * 0.85) {
+            spansCanvas = true;
+          }
+        }
+        // También detectar paths tipo "M0 0 H100 V100 H0 Z" (comandos H/V)
+        const isSimpleHvBox =
+          el.tagName.toLowerCase() === 'path' &&
+          /^\s*m[\d.\s,-]+[hv][\d.\s,-]+[hv][\d.\s,-]+/i.test(rawStr) &&
+          rawStr.length < 70;
+
+        if (spansCanvas || isSimpleHvBox || isLightBgFill(el)) {
+          el.remove();
         }
       });
     }
