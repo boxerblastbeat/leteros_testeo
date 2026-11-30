@@ -642,68 +642,76 @@ export default function LaserPhotoPrep() {
   };
 
   const handleAutoCrop = () => {
-    const img = imgRef.current;
-    if (!img) return;
-    // Analizar proyección por filas y columnas (ignora píxeles/manchas aisladas de ruido)
-    const maxS = 360;
-    const sc = Math.min(1, maxS / Math.max(img.naturalWidth, img.naturalHeight));
-    const tw = Math.max(16, Math.round(img.naturalWidth * sc));
-    const th = Math.max(16, Math.round(img.naturalHeight * sc));
-    const tmp = document.createElement('canvas');
-    tmp.width = tw;
-    tmp.height = th;
-    const tctx = tmp.getContext('2d', { willReadFrequently: true });
-    tctx.drawImage(img, 0, 0, tw, th);
-    const { data } = tctx.getImageData(0, 0, tw, th);
+    const canvas = canvasRef.current;
+    if (!canvas || !imgRef.current) return;
 
-    const colHits = new Uint32Array(tw);
-    const rowHits = new Uint32Array(th);
+    // Analizar directamente los puntos REALES donde dispara el láser (píxeles negros en el canvas)
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const { data } = ctx.getImageData(0, 0, cw, ch);
 
-    for (let y = 0; y < th; y++) {
-      for (let x = 0; x < tw; x++) {
-        const i = (y * tw + x) * 4;
-        const alpha = data[i + 3];
-        const isWhite = data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240;
-        const isSubject = aiApplied ? alpha >= 115 : alpha >= 115 && !isWhite;
-        if (isSubject) {
+    const colHits = new Uint32Array(cw);
+    const rowHits = new Uint32Array(ch);
+    const step = Math.max(1, Math.floor(Math.max(cw, ch) / 400));
+
+    for (let y = 0; y < ch; y += step) {
+      for (let x = 0; x < cw; x += step) {
+        const i = (y * cw + x) * 4;
+        if (data[i] < 128) {
           colHits[x]++;
           rowHits[y]++;
         }
       }
     }
 
-    // Exigir al menos 1.5% de píxeles sólidos en la columna/fila para ignorar puntos sueltos en las esquinas
-    const minColPixels = Math.max(3, Math.round(th * 0.015));
-    const minRowPixels = Math.max(3, Math.round(tw * 0.015));
+    const sampledRows = Math.ceil(ch / step);
+    const sampledCols = Math.ceil(cw / step);
+    const minColDots = Math.max(2, Math.round(sampledRows * 0.01));
+    const minRowDots = Math.max(2, Math.round(sampledCols * 0.01));
 
     let minX = 0;
-    while (minX < tw && colHits[minX] < minColPixels) minX++;
-    let maxX = tw - 1;
-    while (maxX > minX && colHits[maxX] < minColPixels) maxX--;
+    while (minX < cw && colHits[minX] < minColDots) minX += step;
+    let maxX = cw - 1;
+    while (maxX > minX && colHits[maxX] < minColDots) maxX -= step;
 
     let minY = 0;
-    while (minY < th && rowHits[minY] < minRowPixels) minY++;
-    let maxY = th - 1;
-    while (maxY > minY && rowHits[maxY] < minRowPixels) maxY--;
+    while (minY < ch && rowHits[minY] < minRowDots) minY += step;
+    let maxY = ch - 1;
+    while (maxY > minY && rowHits[maxY] < minRowDots) maxY -= step;
 
     if (maxX <= minX || maxY <= minY) {
-      showToast('No se detectaron márgenes vacíos para recortar', 'info');
+      showToast('No se detectaron puntos de grabado para recortar', 'info');
       return;
     }
 
-    // Dejar 2% de respiro alrededor del sujeto
+    // Convertir el recorte detectado en el canvas visible a porcentajes de la imagen original
     const pad = 2;
-    const cropLeft = Math.max(0, Math.min(70, Math.round((minX / tw) * 100) - pad));
-    const cropRight = Math.max(0, Math.min(70, Math.round(((tw - 1 - maxX) / tw) * 100) - pad));
-    const cropTop = Math.max(0, Math.min(70, Math.round((minY / th) * 100) - pad));
-    const cropBottom = Math.max(0, Math.min(70, Math.round(((th - 1 - maxY) / th) * 100) - pad));
+    const visLeftPct = Math.max(0, (minX / cw) * 100 - pad);
+    const visRightPct = Math.max(0, ((cw - 1 - maxX) / cw) * 100 - pad);
+    const visTopPct = Math.max(0, (minY / ch) * 100 - pad);
+    const visBottomPct = Math.max(0, ((ch - 1 - maxY) / ch) * 100 - pad);
 
-    setCfg((c) => ({ ...c, cropLeft, cropRight, cropTop, cropBottom }));
-    if (cropLeft === 0 && cropRight === 0 && cropTop === 0 && cropBottom === 0) {
-      showToast('La imagen ya está ajustada a los bordes (usa los sliders manuales si quieres acercar más)', 'info');
-    } else {
-      showToast(`Recorte aplicado: Izq ${cropLeft}% · Der ${cropRight}% · Arr ${cropTop}% · Abj ${cropBottom}%`);
-    }
+    const curL = Number(cfg.cropLeft) || 0;
+    const curR = Number(cfg.cropRight) || 0;
+    const curT = Number(cfg.cropTop) || 0;
+    const curB = Number(cfg.cropBottom) || 0;
+    const spanX = Math.max(10, 100 - curL - curR);
+    const spanY = Math.max(10, 100 - curT - curB);
+
+    // Si está espejado, izquierda visible corresponde a derecha en la imagen fuente
+    const addSrcLeft = ((cfg.mirror ? visRightPct : visLeftPct) / 100) * spanX;
+    const addSrcRight = ((cfg.mirror ? visLeftPct : visRightPct) / 100) * spanX;
+    const addSrcTop = (visTopPct / 100) * spanY;
+    const addSrcBottom = (visBottomPct / 100) * spanY;
+
+    const nextL = Math.max(0, Math.min(70, Math.round(curL + addSrcLeft)));
+    const nextR = Math.max(0, Math.min(70, Math.round(curR + addSrcRight)));
+    const nextT = Math.max(0, Math.min(70, Math.round(curT + addSrcTop)));
+    const nextB = Math.max(0, Math.min(70, Math.round(curB + addSrcBottom)));
+
+    setCfg((c) => ({ ...c, cropLeft: nextL, cropRight: nextR, cropTop: nextT, cropBottom: nextB }));
+    showToast(`Encuadrado a los puntos láser: Izq ${nextL}% · Der ${nextR}% · Arr ${nextT}% · Abj ${nextB}%`);
   };
 
   const handleRestoreOriginalBg = () => {
