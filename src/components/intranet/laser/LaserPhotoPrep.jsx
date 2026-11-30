@@ -379,6 +379,66 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
   };
 }
 
+/**
+ * Genera un archivo .BMP 1-bit monocromático puro con DPI físico real en el encabezado
+ * (formato nativo ideal para RDWorks v8: entra 1:1 en mm sin re-tramado).
+ */
+function canvasTo1BitBmpBlob(canvas, dpi = 254) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  const rowBytes = Math.ceil(w / 32) * 4; // filas alineadas a 4 bytes
+  const pixelArraySize = rowBytes * h;
+  const headerSize = 14 + 40 + 8; // BITMAPFILEHEADER + BITMAPINFOHEADER + paleta 2 colores (negro/blanco)
+  const fileSize = headerSize + pixelArraySize;
+
+  const buf = new ArrayBuffer(fileSize);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  // BITMAPFILEHEADER (14 bytes)
+  view.setUint8(0, 0x42); // 'B'
+  view.setUint8(1, 0x4d); // 'M'
+  view.setUint32(2, fileSize, true);
+  view.setUint32(6, 0, true);
+  view.setUint32(10, headerSize, true);
+
+  // BITMAPINFOHEADER (40 bytes)
+  const ppm = Math.round((dpi / 25.4) * 1000); // píxeles por metro para escala 1:1 mm en RDWorks
+  view.setUint32(14, 40, true);
+  view.setInt32(18, w, true);
+  view.setInt32(22, h, true); // positivo = bottom-up estándar BMP
+  view.setUint16(26, 1, true); // planes
+  view.setUint16(28, 1, true); // 1 bit por píxel (monocromo)
+  view.setUint32(30, 0, true); // BI_RGB sin compresión
+  view.setUint32(34, pixelArraySize, true);
+  view.setInt32(38, ppm, true); // X pixels per meter
+  view.setInt32(42, ppm, true); // Y pixels per meter
+  view.setUint32(46, 2, true); // 2 colores
+  view.setUint32(50, 2, true);
+
+  // Paleta (8 bytes): índice 0 = negro (0,0,0), índice 1 = blanco (255,255,255)
+  view.setUint32(54, 0x00000000, true);
+  view.setUint32(58, 0x00ffffff, true);
+
+  // Datos de píxeles (bottom-up)
+  for (let y = 0; y < h; y++) {
+    const srcY = h - 1 - y;
+    const rowOffset = headerSize + y * rowBytes;
+    for (let x = 0; x < w; x++) {
+      const i = (srcY * w + x) * 4;
+      const isWhite = data[i] >= 128;
+      if (isWhite) {
+        bytes[rowOffset + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+
+  return new Blob([buf], { type: 'image/bmp' });
+}
+
 export default function LaserPhotoPrep() {
   const { showToast } = useErp();
   const canvasRef = useRef(null);
@@ -454,8 +514,23 @@ export default function LaserPhotoPrep() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('PNG 1-bit descargado (en LightBurn usar modo Pass-Through)');
+      showToast('PNG descargado');
     }, 'image/png');
+  };
+
+  const handleDownloadBmpRdworks = () => {
+    if (!canvasRef.current || !sourceUrl) return;
+    const effectiveDpi = Math.round((canvasRef.current.width / Math.max(1, Number(cfg.widthMm) || 100)) * 25.4);
+    const blob = canvasTo1BitBmpBlob(canvasRef.current, effectiveDpi);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${fileName || 'foto'}-RDWorks-${cfg.widthMm}mm-${cfg.dpi}dpi.bmp`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`BMP 1-bit (${cfg.widthMm} mm) listo para importar directo en RDWorks`);
   };
 
   return (
@@ -824,11 +899,21 @@ export default function LaserPhotoPrep() {
             <button
               type="button"
               disabled={!sourceUrl}
-              onClick={handleDownloadPng}
+              onClick={handleDownloadBmpRdworks}
               className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+              title="BMP monocromático 1-bit con escala real en mm para importar directo en RDWorks"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Descargar PNG Láser</span>
+              <span>BMP 1-bit (RDWorks)</span>
+            </button>
+            <button
+              type="button"
+              disabled={!sourceUrl}
+              onClick={handleDownloadPng}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>PNG</span>
             </button>
           </div>
         </div>
