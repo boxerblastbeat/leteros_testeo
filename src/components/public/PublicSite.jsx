@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -583,6 +583,7 @@ export default function PublicSite({ onOpenIntranet }) {
                           preload="metadata"
                           className="w-full h-full object-cover rounded-xl"
                         >
+                          <track kind="captions" srcLang="es" label="Español" />
                           Tu navegador no soporta video.
                         </video>
                         <div className="absolute top-2 left-2 bg-black/85 backdrop-blur-md border border-red-500/30 px-2.5 py-0.5 rounded-full flex items-center gap-1.5 pointer-events-none">

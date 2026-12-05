@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Type,
   Download,
@@ -117,13 +117,17 @@ const buildShapeSvg = ({ shape, width, height, cornerRadius, holes, holeDia, hol
   const hm = Math.max(hd, Number(holeMargin) || 10);
 
   let outline = '';
+  let outlineShape = null;
   if (shape === 'rect') {
     outline = `<rect x="0" y="0" width="${W}" height="${H}" rx="${R}" ry="${R}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    outlineShape = { tag: 'rect', props: { x: 0, y: 0, width: W, height: H, rx: R, ry: R } };
   } else if (shape === 'circle') {
     const r = Math.min(W, H) / 2;
     outline = `<circle cx="${W / 2}" cy="${H / 2}" r="${r}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    outlineShape = { tag: 'circle', props: { cx: W / 2, cy: H / 2, r } };
   } else if (shape === 'oval') {
     outline = `<ellipse cx="${W / 2}" cy="${H / 2}" rx="${W / 2}" ry="${H / 2}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    outlineShape = { tag: 'ellipse', props: { cx: W / 2, cy: H / 2, rx: W / 2, ry: H / 2 } };
   } else if (shape === 'hexagon') {
     const pts = Array.from({ length: 6 }, (_, i) => {
       const angle = (Math.PI / 3) * i - Math.PI / 6;
@@ -132,11 +136,15 @@ const buildShapeSvg = ({ shape, width, height, cornerRadius, holes, holeDia, hol
       return `${x.toFixed(2)},${y.toFixed(2)}`;
     }).join(' ');
     outline = `<polygon points="${pts}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    outlineShape = { tag: 'polygon', props: { points: pts } };
   } else if (shape === 'keychain') {
-    outline = `<rect x="0" y="0" width="${W}" height="${H}" rx="${Math.min(W, H) * 0.25}" ry="${Math.min(W, H) * 0.25}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    const kr = Math.min(W, H) * 0.25;
+    outline = `<rect x="0" y="0" width="${W}" height="${H}" rx="${kr}" ry="${kr}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    outlineShape = { tag: 'rect', props: { x: 0, y: 0, width: W, height: H, rx: kr, ry: kr } };
   } else if (shape === 'shield') {
     const d = `M ${W * 0.1} 0 L ${W * 0.9} 0 Q ${W} 0 ${W} ${H * 0.12} L ${W} ${H * 0.56} Q ${W} ${H * 0.85} ${W / 2} ${H} Q 0 ${H * 0.85} 0 ${H * 0.56} L 0 ${H * 0.12} Q 0 0 ${W * 0.1} 0 Z`;
     outline = `<path d="${d}" fill="none" stroke="#FF0000" stroke-width="0.25" />`;
+    outlineShape = { tag: 'path', props: { d } };
   }
 
   const holeCircles = [];
@@ -154,7 +162,7 @@ const buildShapeSvg = ({ shape, width, height, cornerRadius, holes, holeDia, hol
     holeCircles.push({ cx: W / 2, cy: hm, r: hd / 2 });
   }
 
-  return { outline, holeCircles, W, H };
+  return { outline, outlineShape, holeCircles, W, H };
 };
 
 export default function LaserEngraveEditor() {
@@ -295,6 +303,7 @@ export default function LaserEngraveEditor() {
         stripBgRect: true,
         rotate: 0,
         inner: processed.inner,
+        safeDataUrl: processed.safeDataUrl,
         vbW: processed.vbW,
         vbH: processed.vbH,
         x: Math.round(plate.width / 2),
@@ -317,6 +326,7 @@ export default function LaserEngraveEditor() {
           stripBgRect: next.stripBgRect,
         });
         next.inner = processed.inner;
+        next.safeDataUrl = processed.safeDataUrl;
         next.vbW = processed.vbW;
         next.vbH = processed.vbH;
       }
@@ -1023,15 +1033,132 @@ export default function LaserEngraveEditor() {
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex items-center justify-center min-h-[420px] bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:16px_16px]">
-          <div
-            className="w-full max-w-[680px]"
-            dangerouslySetInnerHTML={{
-              __html: buildFullSvgString().replace(
-                `<svg xmlns="http://www.w3.org/2000/svg" width="${geom.W}mm" height="${geom.H}mm"`,
-                `<svg xmlns="http://www.w3.org/2000/svg" class="w-full h-auto max-h-[400px] drop-shadow-sm bg-white/90 rounded-lg"`
-              ),
-            }}
-          />
+          <div className="w-full max-w-[680px]">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox={`0 0 ${geom.W} ${geom.H}`}
+              className="w-full h-auto max-h-[400px] drop-shadow-sm bg-white/90 rounded-lg"
+              role="img"
+              aria-label={`Vista previa de placa ${plate.width} por ${plate.height} milímetros`}
+            >
+              <g id="preview-corte-exterior">
+                {geom.outlineShape?.tag === 'rect' && (
+                  <rect {...geom.outlineShape.props} fill="none" stroke="#FF0000" strokeWidth="0.25" />
+                )}
+                {geom.outlineShape?.tag === 'circle' && (
+                  <circle {...geom.outlineShape.props} fill="none" stroke="#FF0000" strokeWidth="0.25" />
+                )}
+                {geom.outlineShape?.tag === 'ellipse' && (
+                  <ellipse {...geom.outlineShape.props} fill="none" stroke="#FF0000" strokeWidth="0.25" />
+                )}
+                {geom.outlineShape?.tag === 'polygon' && (
+                  <polygon {...geom.outlineShape.props} fill="none" stroke="#FF0000" strokeWidth="0.25" />
+                )}
+                {geom.outlineShape?.tag === 'path' && (
+                  <path {...geom.outlineShape.props} fill="none" stroke="#FF0000" strokeWidth="0.25" />
+                )}
+                {geom.holeCircles.map((h) => (
+                  <circle
+                    key={`hole-${h.cx}-${h.cy}`}
+                    cx={h.cx}
+                    cy={h.cy}
+                    r={h.r}
+                    fill="none"
+                    stroke="#FF0000"
+                    strokeWidth="0.25"
+                  />
+                ))}
+              </g>
+
+              {plate.shape === 'rect' && plate.borderStyle !== 'none' && (
+                <g id="preview-marco-grabado">
+                  <rect
+                    x={5}
+                    y={5}
+                    width={Math.max(5, geom.W - 10)}
+                    height={Math.max(5, geom.H - 10)}
+                    rx={Math.max(0, (Number(plate.cornerRadius) || 0) - 2)}
+                    ry={Math.max(0, (Number(plate.cornerRadius) || 0) - 2)}
+                    fill="none"
+                    stroke="#0000FF"
+                    strokeWidth="0.3"
+                  />
+                  {plate.borderStyle === 'double' && (
+                    <rect
+                      x={8}
+                      y={8}
+                      width={Math.max(5, geom.W - 16)}
+                      height={Math.max(5, geom.H - 16)}
+                      rx={Math.max(0, Math.max(0, (Number(plate.cornerRadius) || 0) - 2) - 1)}
+                      ry={Math.max(0, Math.max(0, (Number(plate.cornerRadius) || 0) - 2) - 1)}
+                      fill="none"
+                      stroke="#0000FF"
+                      strokeWidth="0.25"
+                    />
+                  )}
+                </g>
+              )}
+
+              {iconObj.path && (
+                <g
+                  id="preview-icono"
+                  transform={`translate(${(geom.W / 2 - plate.iconSize / 2).toFixed(2)}, ${(plate.iconY - plate.iconSize / 2).toFixed(2)}) scale(${(plate.iconSize / 24).toFixed(4)})`}
+                >
+                  <path d={iconObj.path} fill="#000000" />
+                </g>
+              )}
+
+              {customSvgOverlay?.safeDataUrl && (() => {
+                const scale =
+                  customSvgOverlay.size / Math.max(customSvgOverlay.vbW, customSvgOverlay.vbH);
+                const rot = Number(customSvgOverlay.rotate) || 0;
+                const halfW = (customSvgOverlay.vbW * scale) / 2;
+                const halfH = (customSvgOverlay.vbH * scale) / 2;
+                return (
+                  <g
+                    id="preview-logo-cliente"
+                    transform={`translate(${customSvgOverlay.x}, ${customSvgOverlay.y}) rotate(${rot}) translate(${(-halfW).toFixed(2)}, ${(-halfH).toFixed(2)}) scale(${scale.toFixed(4)})`}
+                  >
+                    <image
+                      href={customSvgOverlay.safeDataUrl}
+                      x={0}
+                      y={0}
+                      width={customSvgOverlay.vbW}
+                      height={customSvgOverlay.vbH}
+                    />
+                  </g>
+                );
+              })()}
+
+              <g id="preview-textos">
+                {texts.map((t) => {
+                  const fill = t.mode === 'fill' ? '#000000' : 'none';
+                  const stroke =
+                    t.mode === 'line' ? '#0000FF' : t.mode === 'cut' ? '#FF0000' : 'none';
+                  const sw = t.mode === 'fill' ? 0 : 0.25;
+                  return (
+                    <text
+                      key={t.id}
+                      x={t.x}
+                      y={t.y}
+                      fontFamily={`${t.font}, sans-serif`}
+                      fontSize={t.size}
+                      fontWeight={t.bold ? '700' : '400'}
+                      fontStyle={t.italic ? 'italic' : 'normal'}
+                      letterSpacing={t.letterSpacing}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={sw}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                    >
+                      {t.content}
+                    </text>
+                  );
+                })}
+              </g>
+            </svg>
+          </div>
         </div>
       </div>
     </div>

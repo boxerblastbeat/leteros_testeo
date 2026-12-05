@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X } from 'lucide-react';
 import { COMPANY_INFO } from '../../data/company';
@@ -207,6 +207,8 @@ export default function WorkOrderPrintModal({ ot, onClose }) {
                           viewBox={`0 0 ${r.sheetW} ${r.sheetH}`}
                           className="w-full h-auto max-h-28"
                           preserveAspectRatio="xMidYMid meet"
+                          role="img"
+                          aria-label={`Esquema de aprovechamiento de plancha ${r.sheetW} por ${r.sheetH} cm`}
                         >
                           <rect
                             x={0}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Box, Type, Image as ImageIcon, FolderOpen, Sparkles } from 'lucide-react';
 import LaserBoxDesigner from './LaserBoxDesigner';
 import LaserEngraveEditor from './LaserEngraveEditor';

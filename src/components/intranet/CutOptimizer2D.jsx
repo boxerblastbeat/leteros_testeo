@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Scissors, Plus, Trash2, Printer, RotateCw, Layers } from 'lucide-react';
 import { uid } from '../../lib/formatters';
 import { PRESET_SHEETS, PART_COLORS, packParts2D } from '../../lib/cutOptimizer';
@@ -306,6 +306,8 @@ export default function CutOptimizer2D({ initialPayload = null }) {
                   viewBox={`0 0 ${sheetW} ${sheetH}`}
                   className="w-full h-auto max-h-[380px]"
                   preserveAspectRatio="xMidYMid meet"
+                  role="img"
+                  aria-label={`Diagrama de corte de plancha ${sheetW} por ${sheetH} cm`}
                 >
                   <rect
                     x={0}

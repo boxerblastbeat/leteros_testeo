@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
+import { useState, useMemo, useEffect, useDeferredValue } from 'react';
 import { Users, Plus, Search, Edit3, Trash2, Phone, Mail, MapPin, X } from 'lucide-react';
 import { useErp } from '../../context/ErpContext';
 import { useModalClose } from '../../lib/useModalClose';

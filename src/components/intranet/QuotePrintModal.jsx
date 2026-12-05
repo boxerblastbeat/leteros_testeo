@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, MessageCircle } from 'lucide-react';
 import { COMPANY_INFO } from '../../data/company';

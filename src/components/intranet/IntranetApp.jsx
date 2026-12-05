@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import {
   FileText,
   Inbox,
@@ -91,8 +91,12 @@ export default function IntranetApp({ onGoPublic }) {
   // Precarga silenciosa en segundo plano de pestañas y modales secundarios para cambio instantáneo
   useEffect(() => {
     const prefetchAll = () => {
-      MODAL_LOADERS.forEach((fn) => fn().catch(() => {}));
-      Object.values(TAB_LOADERS).forEach((fn) => fn().catch(() => {}));
+      MODAL_LOADERS.forEach((fn) => {
+        fn().catch(() => {});
+      });
+      Object.values(TAB_LOADERS).forEach((fn) => {
+        fn().catch(() => {});
+      });
     };
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
       const id = window.requestIdleCallback(prefetchAll, { timeout: 1200 });

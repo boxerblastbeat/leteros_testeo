@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Lock, X, ShieldCheck, Database } from 'lucide-react';
 import { useErp } from '../../context/ErpContext';
 import { useModalClose } from '../../lib/useModalClose';

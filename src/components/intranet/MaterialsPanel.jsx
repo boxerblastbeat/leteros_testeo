@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Package, Plus, Search, Edit3, Trash2, X, AlertTriangle, Minus } from 'lucide-react';
 import { useErp } from '../../context/ErpContext';
 import { formatCLP } from '../../lib/formatters';

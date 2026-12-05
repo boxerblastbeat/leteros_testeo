@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Wrench,
   Printer,
@@ -225,7 +225,7 @@ export default function WorkOrdersPanel({ focusedOtId = null, onClearFocus, onOp
     let nextVisible = false;
     const nextList = getOtPhotos(ot).map((p) => {
       if (p.id !== photoId) return p;
-      nextVisible = !Boolean(p.showInTracking);
+      nextVisible = !p.showInTracking;
       return { ...p, showInTracking: nextVisible };
     });
     const linked = findLinkedQuoteForOt(ot);

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   Box,
   Download,
@@ -6,7 +6,6 @@ import {
   Trash2,
   RotateCcw,
   Layers,
-  Eye,
   Scissors,
   Sparkles,
   ExternalLink,
@@ -665,6 +664,8 @@ export default function LaserBoxDesigner() {
               <svg
                 viewBox={`0 0 ${layout.sheetW} ${layout.sheetH}`}
                 className="w-full h-auto max-h-[420px] bg-white border border-slate-200 rounded-xl shadow-2xs"
+                role="img"
+                aria-label={`Despiece 2D de ${layout.sheetW} por ${layout.sheetH} milímetros`}
               >
                 {layout.panels.map((p) => {
                   const d =

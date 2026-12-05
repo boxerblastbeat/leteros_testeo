@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Calendar as CalendarIcon, Plus, CheckCircle2, Trash2, MapPin, Clock, X } from 'lucide-react';
 import { useErp } from '../../context/ErpContext';
 import { formatDateCL, todayISO } from '../../lib/formatters';

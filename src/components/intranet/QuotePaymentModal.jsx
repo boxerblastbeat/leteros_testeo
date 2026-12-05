@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Wallet, X } from 'lucide-react';
 import { formatCLP, formatDateCL, todayISO, getQuoteFinancialState } from '../../lib/formatters';
 import { useModalClose } from '../../lib/useModalClose';

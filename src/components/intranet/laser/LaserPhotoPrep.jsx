@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Image as ImageIcon,
   Upload,
@@ -257,7 +257,7 @@ function applyLaserProcessing(srcImg, canvas, cfg) {
     let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     lum = contrastFactor * (lum - 128) + 128 + bright;
     lum = Math.max(0, Math.min(255, lum));
-    lum = 255 * Math.pow(lum / 255, invGamma);
+    lum = 255 * (lum / 255) ** invGamma;
     if (cfg.invert) lum = 255 - lum;
     // Difuminar suavemente bordes semitransparentes del recorte IA hacia blanco (sin manchas oscuras sueltas)
     gray[p] = lum * alpha + 255 * (1 - alpha);
@@ -807,7 +807,7 @@ export default function LaserPhotoPrep() {
                   type="button"
                   disabled={!sourceUrl || aiRemoving}
                   onClick={handleRemoveBgAI}
-                  className="flex-1 px-3 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-45 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 shadow-xs transition"
+                  className="flex-1 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 shadow-xs transition"
                 >
                   <Sparkles className={`w-3.5 h-3.5 ${aiRemoving ? 'animate-spin' : ''}`} />
                   <span>
@@ -830,7 +830,7 @@ export default function LaserPhotoPrep() {
                 )}
               </div>
               {aiStatus && (
-                <div className="text-[10px] font-semibold text-violet-700 animate-pulse">
+                <div className="text-[10px] font-semibold text-slate-600 animate-pulse">
                   {aiStatus}
                 </div>
               )}

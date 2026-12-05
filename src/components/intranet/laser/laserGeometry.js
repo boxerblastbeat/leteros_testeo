@@ -40,8 +40,8 @@ function buildEdgePoints(x1, y1, x2, y2, { mode = 'flat', thickness = 3, kerf = 
 
   for (let i = 0; i < segments; i++) {
     const isFeature = i % 2 === 1; // segmentos impares llevan diente o calado
-    let s0 = i * segLen;
-    let s1 = (i + 1) * segLen;
+    const s0 = i * segLen;
+    const s1 = (i + 1) * segLen;
 
     if (mode === 'tabs' && isFeature) {
       // Diente sobresale hacia afuera y se ensancha ligeramente +kerf/2 por lado
@@ -613,12 +613,40 @@ export function parseSvgDimensions(svgText) {
 }
 
 /**
+ * Sanitiza un árbol DOM SVG eliminando etiquetas y atributos peligrosos (prevención XSS).
+ */
+export function sanitizeSvgTree(svgEl) {
+  if (!svgEl || typeof svgEl.querySelectorAll !== 'function') return;
+  const blockedTags = 'script, foreignObject, iframe, object, embed, link, meta, base';
+  svgEl.querySelectorAll(blockedTags).forEach((node) => {
+    node.remove();
+  });
+
+  const allNodes = [svgEl, ...Array.from(svgEl.querySelectorAll('*'))];
+  allNodes.forEach((node) => {
+    if (!node.attributes) return;
+    for (const attr of Array.from(node.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = String(attr.value || '').trim().toLowerCase();
+      if (name.startsWith('on')) {
+        node.removeAttribute(attr.name);
+      } else if (
+        (name === 'href' || name === 'xlink:href' || name === 'src') &&
+        (val.startsWith('javascript:') || val.startsWith('data:text/html'))
+      ) {
+        node.removeAttribute(attr.name);
+      }
+    }
+  });
+}
+
+/**
  * Convierte el contenido interno de un SVG a un modo de trazado láser/CNC:
  * - 'original': mantiene colores originales
  * - 'fill_black': grabado relleno negro (#000000)
  * - 'trace_blue': solo contorno/trazado azul (#0000FF), sin relleno
  * - 'cut_red': solo contorno/corte rojo (#FF0000), sin relleno
- * Además puede eliminar rectángulos de fondo (ej. cajas blancas/grises que cubren todo el lienzo).
+ * Además sanitiza nodos peligrosos y puede eliminar rectángulos de fondo.
  */
 export function processSvgForLaser(
   svgText,
@@ -628,7 +656,9 @@ export function processSvgForLaser(
     const parser = new DOMParser();
     const doc = parser.parseFromString(svgText, 'image/svg+xml');
     const svg = doc.querySelector('svg');
-    if (!svg) return { svg: svgText, inner: svgText, vbW: 100, vbH: 100 };
+    if (!svg) return { svg: '', inner: '', safeDataUrl: '', vbW: 100, vbH: 100 };
+
+    sanitizeSvgTree(svg);
 
     const dims = parseSvgDimensions(svgText);
     const vbAttr = svg.getAttribute('viewBox');
@@ -735,14 +765,22 @@ export function processSvgForLaser(
     }
 
     const serializer = new XMLSerializer();
+    if (!svg.getAttribute('xmlns')) {
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    }
+    if (!svg.getAttribute('viewBox')) {
+      svg.setAttribute('viewBox', `0 0 ${vbW} ${vbH}`);
+    }
+    const serialized = serializer.serializeToString(svg);
     return {
-      svg: serializer.serializeToString(svg),
+      svg: serialized,
       inner: svg.innerHTML,
+      safeDataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`,
       vbW,
       vbH,
     };
   } catch {
-    return { svg: svgText, inner: svgText, vbW: 100, vbH: 100 };
+    return { svg: '', inner: '', safeDataUrl: '', vbW: 100, vbH: 100 };
   }
 }
 
@@ -770,6 +808,8 @@ export function transformUploadedSvg(
   const doc = parser.parseFromString(pre, 'image/svg+xml');
   const svg = doc.querySelector('svg');
   if (!svg) return { svg: pre, slotsAdjusted: 0 };
+
+  sanitizeSvgTree(svg);
 
   const orig = parseSvgDimensions(svgText);
   if (!svg.getAttribute('viewBox')) {
