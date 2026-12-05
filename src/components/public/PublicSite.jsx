@@ -664,21 +664,25 @@ export default function PublicSite({ onOpenIntranet }) {
               >
                 <div className="relative aspect-[4/5] sm:h-80 sm:aspect-auto overflow-hidden bg-zinc-950 flex items-center justify-center">
                   {/* Fondo difuminado sutil para que fotos verticales (4:5) y horizontales calcen sin recortes */}
-                  <img
-                    src={String(project.image || '').replace('w=1200&q=80', 'w=700&q=75')}
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-30 pointer-events-none"
-                  />
-                  <img
-                    src={String(project.image || '').replace('w=1200&q=80', 'w=700&q=75')}
-                    alt={project.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="relative z-10 w-full h-full object-contain group-hover:scale-[1.03] transition duration-500"
-                  />
+                  {project.image && (
+                    <>
+                      <img
+                        src={String(project.image).replace('w=1200&q=80', 'w=700&q=75')}
+                        alt=""
+                        aria-hidden="true"
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-30 pointer-events-none"
+                      />
+                      <img
+                        src={String(project.image).replace('w=1200&q=80', 'w=700&q=75')}
+                        alt={project.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="relative z-10 w-full h-full object-contain group-hover:scale-[1.03] transition duration-500"
+                      />
+                    </>
+                  )}
                   <span className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-red-600/95 backdrop-blur-sm text-[11px] font-bold text-white shadow">
                     {project.category}
                   </span>
@@ -806,10 +810,14 @@ export default function PublicSite({ onOpenIntranet }) {
 
                 <div className="grid md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-service-type"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Tipo de Proyecto
                     </label>
                     <select
+                      id="cot-service-type"
                       value={form.service_type}
                       onChange={(e) => setForm({ ...form, service_type: e.target.value })}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-red-500"
@@ -823,10 +831,14 @@ export default function PublicSite({ onOpenIntranet }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-material-category"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Familia de Material
                     </label>
                     <select
+                      id="cot-material-category"
                       value={form.material_category}
                       onChange={(e) => handleCategoryChange(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-red-500"
@@ -840,10 +852,14 @@ export default function PublicSite({ onOpenIntranet }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-material-id"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Material Exacto
                     </label>
                     <select
+                      id="cot-material-id"
                       value={form.material_id}
                       onChange={(e) => handleMaterialChange(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-red-500"
@@ -919,10 +935,14 @@ export default function PublicSite({ onOpenIntranet }) {
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-width"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Ancho ({form.dimUnit === 'cm' ? 'cm' : 'metros'})
                     </label>
                     <input
+                      id="cot-width"
                       type="number"
                       step={form.dimUnit === 'cm' ? '1' : '0.01'}
                       min="0"
@@ -937,10 +957,14 @@ export default function PublicSite({ onOpenIntranet }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-height"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Alto ({form.dimUnit === 'cm' ? 'cm' : 'metros'})
                     </label>
                     <input
+                      id="cot-height"
                       type="number"
                       step={form.dimUnit === 'cm' ? '1' : '0.01'}
                       min="0"
@@ -955,10 +979,14 @@ export default function PublicSite({ onOpenIntranet }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-quantity"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Cantidad
                     </label>
                     <input
+                      id="cot-quantity"
                       type="number"
                       min="1"
                       required
@@ -968,10 +996,14 @@ export default function PublicSite({ onOpenIntranet }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-has-design"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       ¿Tienes Diseño?
                     </label>
                     <select
+                      id="cot-has-design"
                       value={form.has_design}
                       onChange={(e) => setForm({ ...form, has_design: e.target.value })}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-red-500"
@@ -1043,10 +1075,14 @@ export default function PublicSite({ onOpenIntranet }) {
 
                 {form.delivery_method !== 'retiro' && (
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-delivery-address"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Dirección de Instalación o Despacho (Comuna / Referencia)
                     </label>
                     <input
+                      id="cot-delivery-address"
                       type="text"
                       required
                       value={form.delivery_address}
@@ -1069,10 +1105,14 @@ export default function PublicSite({ onOpenIntranet }) {
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-client-name"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Nombre o Empresa *
                     </label>
                     <input
+                      id="cot-client-name"
                       type="text"
                       required
                       value={form.client_name}
@@ -1082,10 +1122,14 @@ export default function PublicSite({ onOpenIntranet }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-client-phone"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       WhatsApp / Teléfono *
                     </label>
                     <input
+                      id="cot-client-phone"
                       type="tel"
                       required
                       value={form.client_phone}
@@ -1095,10 +1139,14 @@ export default function PublicSite({ onOpenIntranet }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-client-email"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       Correo Electrónico
                     </label>
                     <input
+                      id="cot-client-email"
                       type="email"
                       value={form.client_email}
                       onChange={(e) => setForm({ ...form, client_email: e.target.value })}
@@ -1107,10 +1155,14 @@ export default function PublicSite({ onOpenIntranet }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                    <label
+                      htmlFor="cot-client-rut"
+                      className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                    >
                       RUT Empresa / Persona (Opcional)
                     </label>
                     <input
+                      id="cot-client-rut"
                       type="text"
                       value={form.client_rut}
                       onChange={(e) => setForm({ ...form, client_rut: e.target.value })}
@@ -1121,10 +1173,14 @@ export default function PublicSite({ onOpenIntranet }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
+                  <label
+                    htmlFor="cot-comments"
+                    className="block text-xs font-semibold text-zinc-400 mb-1.5"
+                  >
                     Detalles adicionales (altura de instalación, iluminación, fecha ideal, etc.)
                   </label>
                   <textarea
+                    id="cot-comments"
                     rows={3}
                     value={form.comments}
                     onChange={(e) => setForm({ ...form, comments: e.target.value })}
@@ -1184,7 +1240,7 @@ export default function PublicSite({ onOpenIntranet }) {
 
           {/* Columna 2: Servicios */}
           <div className="flex flex-col space-y-3.5">
-            <h4 className="font-bold text-white uppercase tracking-wider text-xs">Servicios</h4>
+            <h3 className="font-bold text-white uppercase tracking-wider text-xs">Servicios</h3>
             <ul className="space-y-2.5 text-xs text-zinc-400">
               {[
                 { label: 'Gráfica Corporativa', mat: 'Acrílico Transparente 5mm' },
@@ -1208,7 +1264,7 @@ export default function PublicSite({ onOpenIntranet }) {
 
           {/* Columna 3: Taller & Showroom */}
           <div className="flex flex-col space-y-3.5 text-xs">
-            <h4 className="font-bold text-white uppercase tracking-wider">Taller & Showroom</h4>
+            <h3 className="font-bold text-white uppercase tracking-wider">Taller & Showroom</h3>
             <div className="space-y-2.5 text-zinc-400">
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
@@ -1253,9 +1309,9 @@ export default function PublicSite({ onOpenIntranet }) {
 
           {/* Columna 4: Contacto & Redes */}
           <div className="flex flex-col space-y-3.5">
-            <h4 className="font-bold text-white uppercase tracking-wider text-xs">
+            <h3 className="font-bold text-white uppercase tracking-wider text-xs">
               Contacto & Redes
-            </h4>
+            </h3>
             <div className="flex flex-col gap-2">
               <a
                 href={`mailto:${COMPANY_INFO.email}`}
@@ -1319,6 +1375,7 @@ export default function PublicSite({ onOpenIntranet }) {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <button
+              type="button"
               onClick={onOpenIntranet}
               className="text-zinc-500 hover:text-zinc-300 flex items-center gap-1 transition"
             >
@@ -1340,6 +1397,7 @@ export default function PublicSite({ onOpenIntranet }) {
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
               onClick={() => setSelectedProject(null)}
               aria-label="Cerrar"
               className="absolute top-3 right-3 z-30 p-2 rounded-full bg-black/75 border border-zinc-700 text-white hover:bg-zinc-900 transition"
@@ -1349,17 +1407,21 @@ export default function PublicSite({ onOpenIntranet }) {
 
             {/* Imagen completa sin recortes */}
             <div className="relative bg-black flex items-center justify-center overflow-hidden min-h-[280px] max-h-[60dvh] md:max-h-[85dvh] md:min-h-[420px] border-b md:border-b-0 md:border-r border-zinc-800/80">
-              <img
-                src={selectedProject.image}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-30 pointer-events-none"
-              />
-              <img
-                src={selectedProject.image}
-                alt={selectedProject.title}
-                className="relative z-10 w-full h-full max-h-[60dvh] md:max-h-[85dvh] object-contain p-2"
-              />
+              {selectedProject.image && (
+                <>
+                  <img
+                    src={selectedProject.image}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-30 pointer-events-none"
+                  />
+                  <img
+                    src={selectedProject.image}
+                    alt={selectedProject.title}
+                    className="relative z-10 w-full h-full max-h-[60dvh] md:max-h-[85dvh] object-contain p-2"
+                  />
+                </>
+              )}
             </div>
 
             {/* Información y acciones */}
